@@ -1,6 +1,6 @@
 {
   "name": "@haraka/email-message",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Haraka email message",
   "main": "./index.js",
   "type": "module",
@@ -57,7 +57,7 @@
   "dependencies": {
     "@haraka/config": "^2.0.1",
     "@haraka/email-address": "^3.1.7",
-    "@haraka/message-stream": "^3.0.0",
+    "@haraka/message-stream": "^3.0.1",
     "iconv-lite": "^0.7.3",
     "libmime": "^5.6.5",
     "libqp": "^3.0.2"
