@@ -39,7 +39,9 @@ body.on(
     att.pipe(process.stdout)
   },
 )
-body.parse_more('Hello\n')
+const out: Buffer | '' = body.parse_more('Hello\n')
+// @ts-expect-error not a number
+const bad: number = body.parse_more('Hello\n')
 const rest: Buffer = body.parse_end()
 const text: string = body.bodytext
 const children: Body[] = body.children
@@ -53,4 +55,17 @@ att.setEncoding('utf8')
 const ms = new MessageStream({ main: {} }, 'id')
 const done: Promise<void> = ms.add_line_end()
 
-export { from, all, decoded, addrs, lines, raw, rest, text, children, done }
+export {
+  out,
+  bad,
+  from,
+  all,
+  decoded,
+  addrs,
+  lines,
+  raw,
+  rest,
+  text,
+  children,
+  done,
+}
