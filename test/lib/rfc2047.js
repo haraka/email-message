@@ -1,6 +1,6 @@
-const { describe, it } = require('node:test')
-const assert = require('node:assert')
-const { decode } = require('../../lib/rfc2047')
+import { describe, it } from 'node:test'
+import assert from 'node:assert'
+import { decode } from '../../lib/rfc2047.js'
 
 // Render each encoded-word as <charset|encoding|text> so the extracted fields
 // and the passthrough/whitespace handling are both visible in the output.

@@ -1,7 +1,10 @@
-const { describe, it } = require('node:test')
-const assert = require('node:assert')
-const encoding = require('../../lib/encoding')
-const Body = require('../../lib/body')
+import { describe, it } from 'node:test'
+import assert from 'node:assert'
+import { createRequire } from 'node:module'
+import * as encoding from '../../lib/encoding.js'
+import Body from '../../lib/body.js'
+
+const require = createRequire(import.meta.url)
 
 describe('encoding', () => {
   it('try_convert fallback when iconv-lite fails', () => {

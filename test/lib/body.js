@@ -1,6 +1,6 @@
-const { describe, it } = require('node:test')
-const assert = require('node:assert')
-const Body = require('../../lib/body')
+import { describe, it } from 'node:test'
+import assert from 'node:assert'
+import Body from '../../lib/body.js'
 
 const _fill_body = (body, quote = '') => {
   // Body.bodytext retains the original received text before filters are
@@ -80,6 +80,25 @@ const _fill_empty_body = (body) => {
 }
 
 describe('body', () => {
+  describe('parse_end', () => {
+    it('takes a string last line on an empty body', () => {
+      const end = new Body().parse_end('last\n')
+      assert.ok(Buffer.isBuffer(end))
+      assert.equal(end.toString(), 'last\n')
+    })
+
+    it('takes a string last line after body text', () => {
+      const body = new Body()
+      body.state = 'headers'
+      body.parse_more('Content-Type: text/plain\n')
+      body.parse_more('\n')
+      body.parse_more('hello\n')
+      const end = body.parse_end('last\n')
+      assert.ok(Buffer.isBuffer(end))
+      assert.equal(body.bodytext, 'hello\n')
+    })
+  })
+
   describe('basic', () => {
     it('children', () => {
       const body = new Body()

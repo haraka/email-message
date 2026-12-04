@@ -1,8 +1,8 @@
-const { describe, it } = require('node:test')
-const assert = require('node:assert')
-const fs = require('node:fs')
-const path = require('node:path')
-const { Body, Header } = require('../index')
+import { describe, it } from 'node:test'
+import assert from 'node:assert'
+import fs from 'node:fs'
+import path from 'node:path'
+import { Body, Header } from '../index.js'
 
 function parseMessage(lines) {
   const header = new Header()
@@ -330,7 +330,7 @@ describe('parsing', () => {
   describe('fixtures', () => {
     it('parses haraka-icon-attach.eml', () => {
       const eml = fs.readFileSync(
-        path.join(__dirname, 'fixtures', 'haraka-icon-attach.eml'),
+        path.join(import.meta.dirname, 'fixtures', 'haraka-icon-attach.eml'),
       )
       const body = new Body()
       let attachmentSeen = false
@@ -360,7 +360,7 @@ describe('parsing', () => {
 
     it('parses haraka-tarball-attach.eml', () => {
       const eml = fs.readFileSync(
-        path.join(__dirname, 'fixtures', 'haraka-tarball-attach.eml'),
+        path.join(import.meta.dirname, 'fixtures', 'haraka-tarball-attach.eml'),
       )
       const body = new Body()
       let attachmentSeen = false
