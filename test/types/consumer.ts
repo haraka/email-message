@@ -17,7 +17,9 @@ const from: string = header.get('from')
 const all: readonly string[] = header.get_all('received')
 const decoded: string = header.get_decoded('subject')
 const addrs = header.get_addresses('from')
-const lines: string[] = header.lines()
+const lines: readonly string[] = header.lines()
+// @ts-expect-error frozen
+lines.push('X: y')
 const raw: string = header.toString()
 
 const body = new Body(header)
