@@ -1,19 +1,19 @@
 [![CI Status][ci-img]][ci-url] [![Code Qlty][qlty-img]][qlty-url] [![Coverage][cov-img]][cov-url]
 
-# haraka-email-message
+# @haraka/email-message
 
 RFC 2822 header parser and MIME body parser used in [Haraka](https://haraka.github.io). Can be used standalone.
 
 ## Installation
 
 ```sh
-npm install haraka-email-message
+npm install @haraka/email-message
 ```
 
 ## Quick start
 
 ```js
-const { Header, Body } = require('haraka-email-message')
+import { Header, Body } from '@haraka/email-message'
 
 const header = new Header()
 header.parse([
@@ -311,16 +311,17 @@ Optional back-reference to the network socket. When set, `pause()` /
 
 ## `stream` export
 
-Re-exports [`haraka-message-stream`](https://github.com/haraka/message-stream),
+Re-exports [`@haraka/message-stream`](https://github.com/haraka/message-stream),
 a dual-mode write-then-read buffer for the raw RFC 2822 wire bytes.
 
 ```js
-const { stream: MessageStream } = require('haraka-email-message')
+import { stream as MessageStream } from '@haraka/email-message'
+
 const ms = new MessageStream(cfg, uuid)
 ms.add_line('From: alice@example.com\r\n')
 ms.add_line('\r\n')
 ms.add_line('Body text\r\n')
-ms.add_line_end()
+await ms.add_line_end()
 ms.pipe(socket, { dot_stuffed: true, ending_dot: true })
 ```
 
@@ -328,17 +329,13 @@ ms.pipe(socket, { dot_stuffed: true, ending_dot: true })
 
 ## `createAttachmentStream(header)` → `AttachmentStream`
 
-Factory function that returns a new `AttachmentStream`. In Haraka, plugins
-can replace this export to substitute a custom implementation.
+Returns a new `AttachmentStream` for `header`.
 
 ```js
-const msg = require('haraka-email-message')
-const orig = msg.createAttachmentStream
-msg.createAttachmentStream = (header) => {
-  const s = orig(header)
-  s.on('end', () => console.log('attachment done'))
-  return s
-}
+import { Header, createAttachmentStream } from '@haraka/email-message'
+
+const s = createAttachmentStream(new Header())
+s.on('end', () => console.log('attachment done'))
 ```
 
 ---

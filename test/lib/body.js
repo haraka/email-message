@@ -1,6 +1,6 @@
-const { describe, it } = require('node:test')
-const assert = require('node:assert')
-const Body = require('../../lib/body')
+import { describe, it } from 'node:test'
+import assert from 'node:assert'
+import Body from '../../lib/body.js'
 
 const _fill_body = (body, quote = '') => {
   // Body.bodytext retains the original received text before filters are

@@ -1,25 +1,39 @@
 {
-  "name": "haraka-email-message",
-  "version": "1.4.5",
+  "name": "@haraka/email-message",
+  "version": "2.0.0",
   "description": "Haraka email message",
-  "main": "index.js",
+  "main": "./index.js",
+  "type": "module",
+  "types": "./types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "default": "./index.js"
+    },
+    "./package.json": "./package.json"
+  },
   "files": [
     "CHANGELOG.md",
-    "config",
-    "lib"
+    "index.js",
+    "lib",
+    "types"
   ],
   "scripts": {
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true",
     "format": "npm run prettier:fix && npm run lint:fix",
-    "lint": "npx eslint *.js lib test",
-    "lint:fix": "npx eslint *.js lib test --fix",
+    "lint": "eslint *.js lib test",
+    "lint:fix": "eslint *.js lib test --fix",
     "prettier": "npx prettier . --check",
     "prettier:fix": "npx prettier . --write --log-level=warn",
     "qlty": "qlty smells --all",
-    "test": "node --test test/*.js test/lib/*.js",
-    "test:coverage": "npx c8 --reporter=text --reporter=text-summary npm test",
+    "test": "npm run test:types && node --test test/*.js test/lib/*.js",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"index.js\" --test-coverage-include=\"lib/*.js\" test/*.js test/lib/*.js",
     "versions": "npx npm-dep-mgr check",
-    "versions:fix": "npx npm-dep-mgr update"
+    "versions:fix": "npx npm-dep-mgr update",
+    "test:coverage:lcov": "mkdir -p coverage && node --test --experimental-test-coverage --test-coverage-include=\"index.js\" --test-coverage-include=\"lib/*.js\" --test-reporter=lcov --test-reporter-destination=coverage/lcov.info test/*.js test/lib/*.js",
+    "test:types": "npm run types && tsc -p test/types",
+    "types": "tsc -p tsconfig.json",
+    "prepack": "npm run types"
   },
   "repository": {
     "type": "git",
@@ -36,12 +50,14 @@
   },
   "homepage": "https://github.com/haraka/email-message#readme",
   "devDependencies": {
-    "@haraka/eslint-config": "^3.0.1"
+    "@haraka/eslint-config": "^3.0.1",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
   },
   "dependencies": {
+    "@haraka/config": "^2.0.1",
     "@haraka/email-address": "^3.1.7",
-    "haraka-config": "^1.8.0",
-    "haraka-message-stream": "^2.0.10",
+    "@haraka/message-stream": "^3.0.0",
     "iconv-lite": "^0.7.3",
     "libmime": "^5.6.5",
     "libqp": "^3.0.2"
@@ -49,5 +65,11 @@
   "prettier": {
     "singleQuote": true,
     "semi": false
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

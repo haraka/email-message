@@ -1,6 +1,6 @@
-const { describe, it } = require('node:test')
-const assert = require('node:assert')
-const { tokenize } = require('../../lib/rfc2231')
+import { describe, it } from 'node:test'
+import assert from 'node:assert'
+import { tokenize } from '../../lib/rfc2231.js'
 
 const all = (str) => [...tokenize(str)]
 

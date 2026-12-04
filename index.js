@@ -1,10 +1,13 @@
-'use strict'
+import MessageStream from '@haraka/message-stream'
 
-const Header = require('./lib/header')
-const Body = require('./lib/body')
-const AttachmentStream = require('./lib/attachment-stream')
+import AttachmentStream from './lib/attachment-stream.js'
+import Body from './lib/body.js'
+import Header from './lib/header.js'
 
-exports.Header = Header
-exports.Body = Body
-exports.stream = require('haraka-message-stream')
-exports.createAttachmentStream = (header) => new AttachmentStream(header)
+/**
+ * @param {Header} header the attachment's MIME headers
+ * @returns {AttachmentStream}
+ */
+const createAttachmentStream = (header) => new AttachmentStream(header)
+
+export { Header, Body, MessageStream as stream, createAttachmentStream }

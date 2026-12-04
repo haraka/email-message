@@ -1,6 +1,6 @@
-const { describe, it } = require('node:test')
-const assert = require('node:assert')
-const Header = require('../../lib/header')
+import { describe, it } from 'node:test'
+import assert from 'node:assert'
+import Header from '../../lib/header.js'
 
 const rawLines = [
   'Return-Path: <helpme@gmail.com>',

@@ -1,8 +1,8 @@
-const { describe, it, beforeEach } = require('node:test')
-const assert = require('node:assert')
-const { Writable } = require('node:stream')
-const AttachmentStream = require('../../lib/attachment-stream')
-const Header = require('../../lib/header')
+import { describe, it, beforeEach } from 'node:test'
+import assert from 'node:assert'
+import { Writable } from 'node:stream'
+import AttachmentStream from '../../lib/attachment-stream.js'
+import Header from '../../lib/header.js'
 
 describe('AttachmentStream', () => {
   let stream

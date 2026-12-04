@@ -4,6 +4,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+### [2.0.0] - 2026-12-04
+
+- change: publish as @haraka/email-message
+- change: convert to ESM, require Node 24+
+- change: exports map; no deep imports
+- dep: @haraka/message-stream 3, promise API
+- dep: @haraka/config 2
+- feat: .d.ts generated from JSDoc
+- doc(README): show the ESM imports
+
 ### [1.4.5] - 2026-11-21
 
 - deps: bump versions
@@ -163,3 +173,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 [1.4.3]: https://github.com/haraka/email-message/releases/tag/v1.4.3
 [1.4.4]: https://github.com/haraka/email-message/releases/tag/v1.4.4
 [1.4.5]: https://github.com/haraka/email-message/releases/tag/v1.4.5
+[2.0.0]: https://github.com/haraka/email-message/releases/tag/v2.0.0

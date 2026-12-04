@@ -1,12 +1,9 @@
-'use strict'
-
-const { describe, test } = require('node:test')
-const assert = require('node:assert/strict')
-const { Body, Header } = require('../index')
+import { describe, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { Body, Header } from '../index.js'
 
 describe('Vulnerabilities', () => {
   test('Header prototype pollution', () => {
-    const Header = require('../lib/header')
     const h = new Header()
     // Try adding dangerous headers
     for (const key of ['__proto__', 'constructor', 'prototype']) {
