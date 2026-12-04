@@ -6,8 +6,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### [2.0.1] - 2026-12-03
 
-- Release v2.0.0: ESM; .d.ts generated from JSDoc (#32)
-
 - noop
 
 ### [2.0.0] - 2026-12-04
