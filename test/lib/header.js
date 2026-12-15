@@ -233,6 +233,12 @@ describe('header', () => {
       assert.deepEqual(h.header_list, ['This is not a header line'])
     })
 
+    it('obsolete syntax: whitespace before the colon', () => {
+      const h = new Header()
+      h.parse(['X-Test : one', 'X-TEST\t: two'])
+      assert.deepEqual(h.get_all('x-test'), ['one', 'two'])
+    })
+
     it('RFC2231 decodeURIComponent failure', () => {
       const h = new Header()
       h.parse(['Content-Disposition: attachment; filename*=%E8%AC%9B%E6%BC%94'])
@@ -273,6 +279,14 @@ describe('header', () => {
       assert.equal(h.get('X-Test'), '')
       assert.equal(h.get('X-Test-No'), 'leave me')
       assert.ok(h.header_list.find((name) => name === 'X-Test-No: leave me\n'))
+    })
+
+    it('removes obsolete-syntax headers', () => {
+      const h = new Header()
+      h.parse(['X-Test : one', 'X-Test\t: two', 'X-Test-1 : keep'])
+      h.remove('X-Test')
+      assert.equal(h.get('X-Test'), '')
+      assert.deepEqual(h.header_list, ['X-Test-1 : keep'])
     })
 
     it('remove nonexistent key', () => {

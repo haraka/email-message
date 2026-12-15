@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix: header names with WSP before the colon
+
 ### [2.0.1] - 2026-12-03
 
 - noop
