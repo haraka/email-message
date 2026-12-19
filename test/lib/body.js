@@ -609,6 +609,11 @@ describe('body', () => {
           'abc',
         ],
         [
+          'repeated Content-Type, blank boundary on the first',
+          ['multipart/mixed; boundary=" "', 'multipart/mixed; boundary=abc'],
+          'abc',
+        ],
+        [
           'repeated Content-Type, boundary on the second',
           ['multipart/mixed', 'multipart/mixed; boundary=abc'],
           'abc',
@@ -685,6 +690,19 @@ describe('body', () => {
         ])
         assert.deepEqual(names, ['evil.exe'])
       })
+
+      for (const [label, disposition] of [
+        ['whitespace-only', 'attachment; filename=" "'],
+        ['control-only', 'attachment; filename="=?utf-8?Q?=0D=0A?="'],
+      ]) {
+        it(`a ${label} Content-Disposition filename falls back to the Content-Type name`, () => {
+          const names = attachmentNames('multipart/mixed; boundary=b', 'b', [
+            `Content-Disposition: ${disposition}`,
+            'Content-Type: application/x-msdownload; name="evil.exe"',
+          ])
+          assert.deepEqual(names, ['evil.exe'])
+        })
+      }
     })
 
     describe('content-type-name', () => {
