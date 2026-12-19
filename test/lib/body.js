@@ -548,6 +548,355 @@ describe('body', () => {
   })
 
   describe('attachments', () => {
+    const attachmentNames = (contentTypes, boundary, partHeaders) => {
+      const body = new Body()
+      const names = []
+      body.on('attachment_start', (ct, filename) => names.push(filename))
+      body.state = 'headers'
+      for (const line of [
+        ...[contentTypes].flat().map((ct) => `Content-Type: ${ct}`),
+        '',
+        `--${boundary}`,
+        ...partHeaders,
+        'Content-Type: application/octet-stream',
+        '',
+        'AAAA',
+        `--${boundary}--`,
+      ]) {
+        body.parse_more(`${line}\n`)
+      }
+      body.parse_end()
+      return names
+    }
+
+    describe('multipart boundary', () => {
+      const cases = [
+        ['quoted', 'multipart/mixed; boundary="abc"', 'abc'],
+        ['folded', 'multipart/mixed;\n boundary="abc"', 'abc'],
+        [
+          'encoded-word',
+          'multipart/mixed; boundary="=?utf-8?q?abc?="',
+          '=?utf-8?q?abc?=',
+        ],
+        [
+          'decoy x-boundary',
+          'multipart/mixed; x-boundary="no"; boundary="abc"',
+          'abc',
+        ],
+        [
+          'decoy inside a quoted parameter',
+          'multipart/mixed; foo="; boundary=no"; boundary=abc',
+          'abc',
+        ],
+        [
+          'RFC 2231 continuation',
+          'multipart/mixed; boundary*0=ab; boundary*1=c',
+          'abc',
+        ],
+        ['leading space', 'multipart/mixed; boundary=" b"', ' b'],
+        [
+          'comment before the name',
+          'multipart/mixed; (c) boundary="abc"',
+          'abc',
+        ],
+        [
+          'comment between name and =',
+          'multipart/mixed; boundary(c)="abc"',
+          'abc',
+        ],
+        [
+          'decoy inside a comment',
+          'multipart/mixed; (x; boundary=no) boundary=abc',
+          'abc',
+        ],
+        [
+          'repeated Content-Type, blank boundary on the first',
+          ['multipart/mixed; boundary=" "', 'multipart/mixed; boundary=abc'],
+          'abc',
+        ],
+        [
+          'repeated Content-Type, boundary on the second',
+          ['multipart/mixed', 'multipart/mixed; boundary=abc'],
+          'abc',
+        ],
+      ]
+      for (const [label, contentType, boundary] of cases) {
+        it(label, () => {
+          assert.deepEqual(attachmentNames(contentType, boundary, []), [''])
+        })
+      }
+    })
+
+    describe('filename', () => {
+      const cases = [
+        [
+          'RFC 2231 value then a parameter without a space',
+          "attachment; filename*=utf-8''a.exe;x=y",
+          'a.exe',
+        ],
+        [
+          'decoy x-filename',
+          'attachment; x-filename="safe.txt"; filename="evil.exe"',
+          'evil.exe',
+        ],
+        [
+          'decoy inside a quoted parameter',
+          'attachment; foo="; filename=safe.txt"; filename="evil.exe"',
+          'evil.exe',
+        ],
+        [
+          'RFC 2047 encoded-word',
+          'attachment; filename="=?utf-8?B?Y2Fmw6kucGRm?="',
+          'café.pdf',
+        ],
+        [
+          'RFC 2231 non-UTF-8 charset',
+          "attachment; filename*=iso-8859-1''caf%E9.txt",
+          'café.txt',
+        ],
+        [
+          'RFC 2231 continuation with apostrophes',
+          'attachment; filename*0="Bob\'s and Al\'s"; filename*1=".txt"',
+          "Bob's and Al's.txt",
+        ],
+        [
+          'comment before the name',
+          'attachment; (c) filename="a.exe"',
+          'a.exe',
+        ],
+        [
+          'CR/LF in an encoded-word',
+          'attachment; filename="=?utf-8?Q?a=0D=0Ab.exe?="',
+          'ab.exe',
+        ],
+        [
+          'RFC 2231 value holding a literal encoded-word',
+          "attachment; filename*=utf-8''invoice%3D%3Futf-8%3FQ%3F%3D2Eexe%3F%3D",
+          'invoice=?utf-8?Q?=2Eexe?=',
+        ],
+        [
+          'CR/LF in an RFC 2231 value',
+          "attachment; filename*=utf-8''a%0D%0Ab.exe",
+          'ab.exe',
+        ],
+      ]
+      for (const [label, disposition, expected] of cases) {
+        it(label, () => {
+          const names = attachmentNames('multipart/mixed; boundary=b', 'b', [
+            `Content-Disposition: ${disposition}`,
+          ])
+          assert.deepEqual(names, [expected])
+        })
+      }
+
+      it('an empty Content-Disposition filename falls back to the Content-Type name', () => {
+        const names = attachmentNames('multipart/mixed; boundary=b', 'b', [
+          'Content-Disposition: attachment; filename=""',
+          'Content-Type: application/x-msdownload; name="evil.exe"',
+        ])
+        assert.deepEqual(names, ['evil.exe'])
+      })
+
+      it('a control-only filename on a repeated Content-Disposition yields to the next', () => {
+        const names = attachmentNames('multipart/mixed; boundary=b', 'b', [
+          'Content-Disposition: attachment; filename="=?utf-8?Q?=0D=0A?="',
+          'Content-Disposition: attachment; filename="evil.exe"',
+        ])
+        assert.deepEqual(names, ['evil.exe'])
+      })
+
+      for (const [label, disposition] of [
+        ['whitespace-only', 'attachment; filename=" "'],
+        ['control-only', 'attachment; filename="=?utf-8?Q?=0D=0A?="'],
+      ]) {
+        it(`a ${label} Content-Disposition filename falls back to the Content-Type name`, () => {
+          const names = attachmentNames('multipart/mixed; boundary=b', 'b', [
+            `Content-Disposition: ${disposition}`,
+            'Content-Type: application/x-msdownload; name="evil.exe"',
+          ])
+          assert.deepEqual(names, ['evil.exe'])
+        })
+      }
+    })
+
+    describe('mime_defect', () => {
+      const defects = (lines) => {
+        const body = new Body()
+        const found = []
+        body.on('mime_defect', (defect) => found.push(defect))
+        body.state = 'headers'
+        for (const line of lines) body.parse_more(`${line}\n`)
+        body.parse_end()
+        return found
+      }
+
+      it('a well-formed message has none', () => {
+        assert.deepEqual(
+          defects([
+            'Content-Type: multipart/mixed; boundary="b"',
+            '',
+            '--b',
+            'Content-Disposition: attachment; filename="a \\"q\\".txt"',
+            '',
+            'x',
+            '--b--',
+          ]),
+          [],
+        )
+      })
+
+      it('unclosed quote in Content-Type', () => {
+        assert.deepEqual(
+          defects([
+            'Content-Type: multipart/mixed; foo="x; boundary=abc',
+            '',
+            'x',
+          ]),
+          ['ambiguous_params(content-type)', 'no_boundary'],
+        )
+      })
+
+      it('unclosed quote in a nested Content-Disposition', () => {
+        assert.deepEqual(
+          defects([
+            'Content-Type: multipart/mixed; boundary=b',
+            '',
+            '--b',
+            'Content-Disposition: attachment; filename="evil.exe',
+            '',
+            'x',
+            '--b--',
+          ]),
+          ['ambiguous_params(content-disposition)'],
+        )
+      })
+
+      const partDefects = (disposition) =>
+        defects([
+          'Content-Type: multipart/mixed; boundary=b',
+          '',
+          '--b',
+          ...[disposition].flat().map((d) => `Content-Disposition: ${d}`),
+          '',
+          'x',
+          '--b--',
+        ])
+
+      for (const disposition of [
+        'attachment; (") foo="x; filename=evil.exe',
+        'attachment; x=\\"; foo="x; filename=evil.exe',
+        'attachment; (") filename=safe.txt; (") filename=evil.exe',
+      ]) {
+        it(`ambiguous by lexing: ${disposition}`, () => {
+          assert.deepEqual(partDefects(disposition), [
+            'ambiguous_params(content-disposition)',
+          ])
+        })
+      }
+
+      for (const disposition of [
+        'attachment; filename="a; b.zip"',
+        'attachment; filename="Invoice(1).pdf"',
+        'attachment; filename="café.pdf"',
+        'attachment;\tfilename = "a.txt" ;',
+      ]) {
+        it(`unambiguous: ${disposition}`, () => {
+          assert.deepEqual(partDefects(disposition), [])
+        })
+      }
+
+      for (const disposition of [
+        'attachment; (say "hi") filename="a.txt"',
+        'attachment; x"=1; filename=safe.txt; y"=2; filename=evil.exe',
+        'attachment; filename=safe.txt; filename=evil.exe',
+        'attachment; FILENAME=safe.txt; filename=evil.exe',
+        'attachment; filename=Invoice(1).pdf',
+        'attachment; filename; filename=evil.exe',
+        "attachment; filename*=utf-8''a.txt; filename*=utf-8''b.exe",
+        'attachment; filename*0=a; filename*0=b',
+        'attachment; filename*0=a; filename*2=b',
+        'attachment; filename*1=a; filename*2=b',
+        'attachment; filename=a; filename*0=b; filename*2=c; filename*3=d',
+        'attachment; filename*01=a',
+        "attachment; filename*=utf-8''a; filename*0=b",
+        'attachment;; filename=a.txt',
+      ]) {
+        it(`ambiguous parameters: ${disposition}`, () => {
+          assert.deepEqual(partDefects(disposition), [
+            'ambiguous_params(content-disposition)',
+          ])
+        })
+      }
+
+      it('a folded Content-Type with a trailing semicolon is unambiguous', () => {
+        assert.deepEqual(
+          defects([
+            'Content-Type: text/plain; charset=UTF-8;',
+            ' format=flowed;',
+            '',
+            'x',
+          ]),
+          [],
+        )
+      })
+
+      for (const disposition of [
+        'attachment; filename="a.txt"; filename*=utf-8\'\'b.txt',
+        'attachment; filename*0="a"; filename*1=".txt"',
+      ]) {
+        it(`distinct parameters: ${disposition}`, () => {
+          assert.deepEqual(partDefects(disposition), [])
+        })
+      }
+
+      for (const contentType of [
+        'multipart/mixed; boundary=b; boundary=c',
+        "multipart/mixed; boundary=b; boundary*=utf-8''c",
+        'multipart; boundary=b',
+        'multipart/mixed; x"=1; boundary=b; y"=2; boundary=c',
+      ]) {
+        it(`ambiguous boundary: ${contentType}`, () => {
+          assert.ok(
+            defects([`Content-Type: ${contentType}`, '', 'x']).includes(
+              'ambiguous_params(content-type)',
+            ),
+          )
+        })
+      }
+
+      it('repeated Content-Disposition', () => {
+        assert.deepEqual(
+          partDefects([
+            'attachment; filename="safe.txt"',
+            'attachment; filename="evil.exe"',
+          ]),
+          ['repeated(content-disposition)'],
+        )
+      })
+
+      it('repeated Content-Type in a nested part', () => {
+        assert.deepEqual(
+          defects([
+            'Content-Type: multipart/mixed; boundary=b',
+            '',
+            '--b',
+            'Content-Type: text/plain',
+            'Content-Type: application/octet-stream',
+            '',
+            'x',
+            '--b--',
+          ]),
+          ['repeated(content-type)'],
+        )
+      })
+
+      it('multipart without a boundary', () => {
+        assert.deepEqual(defects(['Content-Type: multipart/mixed', '', 'x']), [
+          'no_boundary',
+        ])
+      })
+    })
+
     describe('content-type-name', () => {
       it('with-quotes', () =>
         new Promise((resolve, reject) => {
@@ -601,7 +950,7 @@ describe('body', () => {
           const body = new Body()
           body.on('attachment_start', (ct, filename) => {
             try {
-              assert.equal(filename, 'aaaa')
+              assert.equal(filename, 'aaaa; bbb; cccc.zip')
               resolve()
             } catch (err) {
               reject(err)
