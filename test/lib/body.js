@@ -752,7 +752,7 @@ describe('body', () => {
             '',
             'x',
           ]),
-          ['unclosed_quote(content-type)', 'no_boundary'],
+          ['ambiguous_params(content-type)', 'no_boundary'],
         )
       })
 
@@ -767,7 +767,7 @@ describe('body', () => {
             'x',
             '--b--',
           ]),
-          ['unclosed_quote(content-disposition)'],
+          ['ambiguous_params(content-disposition)'],
         )
       })
 
@@ -785,11 +785,21 @@ describe('body', () => {
       for (const disposition of [
         'attachment; (") foo="x; filename=evil.exe',
         'attachment; x=\\"; foo="x; filename=evil.exe',
+        'attachment; (") filename=safe.txt; (") filename=evil.exe',
       ]) {
-        it(`unclosed quote hidden by lexing: ${disposition}`, () => {
+        it(`ambiguous by lexing: ${disposition}`, () => {
           assert.deepEqual(partDefects(disposition), [
-            'unclosed_quote(content-disposition)',
+            'ambiguous_params(content-disposition)',
           ])
+        })
+      }
+
+      for (const disposition of [
+        'attachment; filename="a; b.zip"',
+        'attachment; filename=Invoice(1).pdf',
+      ]) {
+        it(`unambiguous: ${disposition}`, () => {
+          assert.deepEqual(partDefects(disposition), [])
         })
       }
 
