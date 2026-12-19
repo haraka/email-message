@@ -771,6 +771,45 @@ describe('body', () => {
         )
       })
 
+      const partDefects = (disposition) =>
+        defects([
+          'Content-Type: multipart/mixed; boundary=b',
+          '',
+          '--b',
+          ...[disposition].flat().map((d) => `Content-Disposition: ${d}`),
+          '',
+          'x',
+          '--b--',
+        ])
+
+      for (const disposition of [
+        'attachment; (") foo="x; filename=evil.exe',
+        'attachment; x=\\"; foo="x; filename=evil.exe',
+      ]) {
+        it(`unclosed quote hidden by lexing: ${disposition}`, () => {
+          assert.deepEqual(partDefects(disposition), [
+            'unclosed_quote(content-disposition)',
+          ])
+        })
+      }
+
+      it('balanced quotes inside a comment are not a defect', () => {
+        assert.deepEqual(
+          partDefects('attachment; (say "hi") filename="a.txt"'),
+          [],
+        )
+      })
+
+      it('repeated Content-Disposition', () => {
+        assert.deepEqual(
+          partDefects([
+            'attachment; filename="safe.txt"',
+            'attachment; filename="evil.exe"',
+          ]),
+          ['repeated(content-disposition)'],
+        )
+      })
+
       it('repeated Content-Type in a nested part', () => {
         assert.deepEqual(
           defects([
