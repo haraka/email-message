@@ -5,7 +5,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Unreleased
 
 - fix: header names with WSP before the colon
-- perf: Header.remove() strips matches in one pass, without recursion
+- perf: Header.remove() strips matches in one pass
 
 ### [2.0.1] - 2026-12-03
 
