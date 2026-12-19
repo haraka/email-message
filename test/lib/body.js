@@ -796,7 +796,9 @@ describe('body', () => {
 
       for (const disposition of [
         'attachment; filename="a; b.zip"',
-        'attachment; filename=Invoice(1).pdf',
+        'attachment; filename="Invoice(1).pdf"',
+        'attachment; filename="café.pdf"',
+        'attachment;\tfilename = "a.txt" ;',
       ]) {
         it(`unambiguous: ${disposition}`, () => {
           assert.deepEqual(partDefects(disposition), [])
@@ -808,6 +810,14 @@ describe('body', () => {
         'attachment; x"=1; filename=safe.txt; y"=2; filename=evil.exe',
         'attachment; filename=safe.txt; filename=evil.exe',
         'attachment; FILENAME=safe.txt; filename=evil.exe',
+        'attachment; filename=Invoice(1).pdf',
+        'attachment; filename; filename=evil.exe',
+        "attachment; filename*=utf-8''a.txt; filename*=utf-8''b.exe",
+        'attachment; filename*0=a; filename*0=b',
+        'attachment; filename*0=a; filename*2=b',
+        'attachment; filename*01=a',
+        "attachment; filename*=utf-8''a; filename*0=b",
+        'attachment;; filename=a.txt',
       ]) {
         it(`ambiguous parameters: ${disposition}`, () => {
           assert.deepEqual(partDefects(disposition), [
@@ -815,6 +825,18 @@ describe('body', () => {
           ])
         })
       }
+
+      it('a folded Content-Type with a trailing semicolon is unambiguous', () => {
+        assert.deepEqual(
+          defects([
+            'Content-Type: text/plain; charset=UTF-8;',
+            ' format=flowed;',
+            '',
+            'x',
+          ]),
+          [],
+        )
+      })
 
       for (const disposition of [
         'attachment; filename="a.txt"; filename*=utf-8\'\'b.txt',
@@ -827,6 +849,8 @@ describe('body', () => {
 
       for (const contentType of [
         'multipart/mixed; boundary=b; boundary=c',
+        "multipart/mixed; boundary=b; boundary*=utf-8''c",
+        'multipart; boundary=b',
         'multipart/mixed; x"=1; boundary=b; y"=2; boundary=c',
       ]) {
         it(`ambiguous boundary: ${contentType}`, () => {
