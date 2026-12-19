@@ -4,6 +4,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+### [2.0.2] - 2026-12-19
+
+#### Fixed
+
+- parse MIME parameters from the raw header; emit mime_defect (#36)
+- header names with WSP before the colon (#34)
+
+#### Changed
+
+- Header.remove() strips matches in one pass (#35)
+
 - fix: header names with WSP before the colon
 - perf: Header.remove() strips matches in one pass
 - fix(body): read the multipart boundary and attachment filename from the raw header with a quote-aware parser
@@ -186,3 +197,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 [1.4.5]: https://github.com/haraka/email-message/releases/tag/v1.4.5
 [2.0.0]: https://github.com/haraka/email-message/releases/tag/v2.0.0
 [2.0.1]: https://github.com/haraka/email-message/releases/tag/v2.0.1
+[2.0.2]: https://github.com/haraka/email-message/releases/tag/v2.0.2
