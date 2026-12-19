@@ -6,21 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### [2.0.2] - 2026-12-19
 
-#### Fixed
-
-- parse MIME parameters from the raw header; emit mime_defect (#36)
-- header names with WSP before the colon (#34)
-
-#### Changed
-
-- Header.remove() strips matches in one pass (#35)
-
-- fix: header names with WSP before the colon
-- perf: Header.remove() strips matches in one pass
-- fix(body): read the multipart boundary and attachment filename from the raw header with a quote-aware parser
+- feat(body): emit mime_defect for ambiguous MIME
+- fix: parse MIME parameters from the raw header; emit mime_defect (#36)
+- fix: header names with WSP before the colon (#34)
+- fix(body): read the multipart from the raw header with a quote-aware parser
 - fix(rfc2231): a bare value ends at `;`
 - fix(body): keep a boundary's leading space
-- feat(body): emit mime_defect for ambiguous MIME
+- perf: Header.remove() strips matches in one pass (#35)
 
 ### [2.0.1] - 2026-12-03
 
