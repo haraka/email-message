@@ -289,6 +289,22 @@ describe('header', () => {
       assert.deepEqual(h.header_list, ['X-Test-1 : keep'])
     })
 
+    it('mutates header_list in place', () => {
+      const h = new Header()
+      h.parse(['X-Test: one', 'Keep: me', 'X-Test: two'])
+      const list = h.header_list
+      h.remove('X-Test')
+      assert.equal(h.header_list, list)
+      assert.deepEqual(list, ['Keep: me'])
+    })
+
+    it('removes many matching headers', () => {
+      const h = new Header()
+      h.parse(Array.from({ length: 20000 }, (_, i) => `X-Test: ${i}`))
+      h.remove('X-Test')
+      assert.deepEqual(h.header_list, [])
+    })
+
     it('remove nonexistent key', () => {
       const h = new Header()
       h.add('Exists', 'yes')
