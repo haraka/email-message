@@ -548,6 +548,102 @@ describe('body', () => {
   })
 
   describe('attachments', () => {
+    const attachmentNames = (contentType, boundary, partHeaders) => {
+      const body = new Body()
+      const names = []
+      body.on('attachment_start', (ct, filename) => names.push(filename))
+      body.state = 'headers'
+      for (const line of [
+        `Content-Type: ${contentType}`,
+        '',
+        `--${boundary}`,
+        ...partHeaders,
+        'Content-Type: application/octet-stream',
+        '',
+        'AAAA',
+        `--${boundary}--`,
+      ]) {
+        body.parse_more(`${line}\n`)
+      }
+      body.parse_end()
+      return names
+    }
+
+    describe('multipart boundary', () => {
+      const cases = [
+        ['quoted', 'multipart/mixed; boundary="abc"', 'abc'],
+        ['folded', 'multipart/mixed;\n boundary="abc"', 'abc'],
+        [
+          'encoded-word',
+          'multipart/mixed; boundary="=?utf-8?q?abc?="',
+          '=?utf-8?q?abc?=',
+        ],
+        [
+          'decoy x-boundary',
+          'multipart/mixed; x-boundary="no"; boundary="abc"',
+          'abc',
+        ],
+        [
+          'decoy inside a quoted parameter',
+          'multipart/mixed; foo="; boundary=no"; boundary=abc',
+          'abc',
+        ],
+        [
+          'RFC 2231 continuation',
+          'multipart/mixed; boundary*0=ab; boundary*1=c',
+          'abc',
+        ],
+      ]
+      for (const [label, contentType, boundary] of cases) {
+        it(label, () => {
+          assert.deepEqual(attachmentNames(contentType, boundary, []), [''])
+        })
+      }
+    })
+
+    describe('filename', () => {
+      const cases = [
+        [
+          'RFC 2231 value then a parameter without a space',
+          "attachment; filename*=utf-8''a.exe;x=y",
+          'a.exe',
+        ],
+        [
+          'decoy x-filename',
+          'attachment; x-filename="safe.txt"; filename="evil.exe"',
+          'evil.exe',
+        ],
+        [
+          'decoy inside a quoted parameter',
+          'attachment; foo="; filename=safe.txt"; filename="evil.exe"',
+          'evil.exe',
+        ],
+        [
+          'RFC 2047 encoded-word',
+          'attachment; filename="=?utf-8?B?Y2Fmw6kucGRm?="',
+          'café.pdf',
+        ],
+        [
+          'RFC 2231 non-UTF-8 charset',
+          "attachment; filename*=iso-8859-1''caf%E9.txt",
+          'café.txt',
+        ],
+        [
+          'RFC 2231 continuation with apostrophes',
+          'attachment; filename*0="Bob\'s and Al\'s"; filename*1=".txt"',
+          "Bob's and Al's.txt",
+        ],
+      ]
+      for (const [label, disposition, expected] of cases) {
+        it(label, () => {
+          const names = attachmentNames('multipart/mixed; boundary=b', 'b', [
+            `Content-Disposition: ${disposition}`,
+          ])
+          assert.deepEqual(names, [expected])
+        })
+      }
+    })
+
     describe('content-type-name', () => {
       it('with-quotes', () =>
         new Promise((resolve, reject) => {
@@ -601,7 +697,7 @@ describe('body', () => {
           const body = new Body()
           body.on('attachment_start', (ct, filename) => {
             try {
-              assert.equal(filename, 'aaaa')
+              assert.equal(filename, 'aaaa; bbb; cccc.zip')
               resolve()
             } catch (err) {
               reject(err)

@@ -44,6 +44,13 @@ describe('rfc2231', () => {
       ])
     })
 
+    it('bare value ends at a semicolon with no space after it', () => {
+      assert.deepEqual(all("filename*=utf-8''a.exe;x=y;name*=b"), [
+        { attribute: 'filename', section: '0', value: "utf-8''a.exe" },
+        { attribute: 'name', section: '0', value: 'b' },
+      ])
+    })
+
     it('quoted value has its quotes stripped', () => {
       assert.deepEqual(all('x*="hello world"'), [
         { attribute: 'x', section: '0', value: 'hello world' },
@@ -56,9 +63,9 @@ describe('rfc2231', () => {
       ])
     })
 
-    it('strips a single trailing semicolon from a bare value', () => {
-      assert.deepEqual(all('x*=a;b;'), [
-        { attribute: 'x', section: '0', value: 'a;b' },
+    it('strips a trailing semicolon from a bare value', () => {
+      assert.deepEqual(all('x*=a;'), [
+        { attribute: 'x', section: '0', value: 'a' },
       ])
     })
 
