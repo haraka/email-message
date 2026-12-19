@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - fix: header names with WSP before the colon
 - perf: Header.remove() strips matches in one pass
-- fix(body): read the multipart boundary and attachment filename from the raw header with a quote-aware parser, so decoy or encoded parameters cannot hide attachments or spoof filenames
+- fix(body): read the multipart boundary and attachment filename from the raw header with a quote-aware parser
 - fix(rfc2231): a bare value ends at `;`
 
 ### [2.0.1] - 2026-12-03
