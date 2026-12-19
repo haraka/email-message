@@ -691,6 +691,14 @@ describe('body', () => {
         assert.deepEqual(names, ['evil.exe'])
       })
 
+      it('a control-only filename on a repeated Content-Disposition yields to the next', () => {
+        const names = attachmentNames('multipart/mixed; boundary=b', 'b', [
+          'Content-Disposition: attachment; filename="=?utf-8?Q?=0D=0A?="',
+          'Content-Disposition: attachment; filename="evil.exe"',
+        ])
+        assert.deepEqual(names, ['evil.exe'])
+      })
+
       for (const [label, disposition] of [
         ['whitespace-only', 'attachment; filename=" "'],
         ['control-only', 'attachment; filename="=?utf-8?Q?=0D=0A?="'],
