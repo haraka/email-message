@@ -815,6 +815,8 @@ describe('body', () => {
         "attachment; filename*=utf-8''a.txt; filename*=utf-8''b.exe",
         'attachment; filename*0=a; filename*0=b',
         'attachment; filename*0=a; filename*2=b',
+        'attachment; filename*1=a; filename*2=b',
+        'attachment; filename=a; filename*0=b; filename*2=c; filename*3=d',
         'attachment; filename*01=a',
         "attachment; filename*=utf-8''a; filename*0=b",
         'attachment;; filename=a.txt',
