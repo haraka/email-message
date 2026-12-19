@@ -803,12 +803,40 @@ describe('body', () => {
         })
       }
 
-      it('balanced quotes inside a comment are not a defect', () => {
-        assert.deepEqual(
-          partDefects('attachment; (say "hi") filename="a.txt"'),
-          [],
-        )
-      })
+      for (const disposition of [
+        'attachment; (say "hi") filename="a.txt"',
+        'attachment; x"=1; filename=safe.txt; y"=2; filename=evil.exe',
+        'attachment; filename=safe.txt; filename=evil.exe',
+        'attachment; FILENAME=safe.txt; filename=evil.exe',
+      ]) {
+        it(`ambiguous parameters: ${disposition}`, () => {
+          assert.deepEqual(partDefects(disposition), [
+            'ambiguous_params(content-disposition)',
+          ])
+        })
+      }
+
+      for (const disposition of [
+        'attachment; filename="a.txt"; filename*=utf-8\'\'b.txt',
+        'attachment; filename*0="a"; filename*1=".txt"',
+      ]) {
+        it(`distinct parameters: ${disposition}`, () => {
+          assert.deepEqual(partDefects(disposition), [])
+        })
+      }
+
+      for (const contentType of [
+        'multipart/mixed; boundary=b; boundary=c',
+        'multipart/mixed; x"=1; boundary=b; y"=2; boundary=c',
+      ]) {
+        it(`ambiguous boundary: ${contentType}`, () => {
+          assert.ok(
+            defects([`Content-Type: ${contentType}`, '', 'x']).includes(
+              'ambiguous_params(content-type)',
+            ),
+          )
+        })
+      }
 
       it('repeated Content-Disposition', () => {
         assert.deepEqual(
