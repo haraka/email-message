@@ -548,13 +548,13 @@ describe('body', () => {
   })
 
   describe('attachments', () => {
-    const attachmentNames = (contentType, boundary, partHeaders) => {
+    const attachmentNames = (contentTypes, boundary, partHeaders) => {
       const body = new Body()
       const names = []
       body.on('attachment_start', (ct, filename) => names.push(filename))
       body.state = 'headers'
       for (const line of [
-        `Content-Type: ${contentType}`,
+        ...[contentTypes].flat().map((ct) => `Content-Type: ${ct}`),
         '',
         `--${boundary}`,
         ...partHeaders,
@@ -591,6 +591,26 @@ describe('body', () => {
         [
           'RFC 2231 continuation',
           'multipart/mixed; boundary*0=ab; boundary*1=c',
+          'abc',
+        ],
+        [
+          'comment before the name',
+          'multipart/mixed; (c) boundary="abc"',
+          'abc',
+        ],
+        [
+          'comment between name and =',
+          'multipart/mixed; boundary(c)="abc"',
+          'abc',
+        ],
+        [
+          'decoy inside a comment',
+          'multipart/mixed; (x; boundary=no) boundary=abc',
+          'abc',
+        ],
+        [
+          'repeated Content-Type, boundary on the second',
+          ['multipart/mixed', 'multipart/mixed; boundary=abc'],
           'abc',
         ],
       ]
@@ -633,6 +653,21 @@ describe('body', () => {
           'attachment; filename*0="Bob\'s and Al\'s"; filename*1=".txt"',
           "Bob's and Al's.txt",
         ],
+        [
+          'comment before the name',
+          'attachment; (c) filename="a.exe"',
+          'a.exe',
+        ],
+        [
+          'CR/LF in an encoded-word',
+          'attachment; filename="=?utf-8?Q?a=0D=0Ab.exe?="',
+          'ab.exe',
+        ],
+        [
+          'CR/LF in an RFC 2231 value',
+          "attachment; filename*=utf-8''a%0D%0Ab.exe",
+          'ab.exe',
+        ],
       ]
       for (const [label, disposition, expected] of cases) {
         it(label, () => {
@@ -642,6 +677,14 @@ describe('body', () => {
           assert.deepEqual(names, [expected])
         })
       }
+
+      it('an empty Content-Disposition filename falls back to the Content-Type name', () => {
+        const names = attachmentNames('multipart/mixed; boundary=b', 'b', [
+          'Content-Disposition: attachment; filename=""',
+          'Content-Type: application/x-msdownload; name="evil.exe"',
+        ])
+        assert.deepEqual(names, ['evil.exe'])
+      })
     })
 
     describe('content-type-name', () => {
