@@ -593,6 +593,7 @@ describe('body', () => {
           'multipart/mixed; boundary*0=ab; boundary*1=c',
           'abc',
         ],
+        ['leading space', 'multipart/mixed; boundary=" b"', ' b'],
         [
           'comment before the name',
           'multipart/mixed; (c) boundary="abc"',
@@ -669,6 +670,11 @@ describe('body', () => {
           'ab.exe',
         ],
         [
+          'RFC 2231 value holding a literal encoded-word',
+          "attachment; filename*=utf-8''invoice%3D%3Futf-8%3FQ%3F%3D2Eexe%3F%3D",
+          'invoice=?utf-8?Q?=2Eexe?=',
+        ],
+        [
           'CR/LF in an RFC 2231 value',
           "attachment; filename*=utf-8''a%0D%0Ab.exe",
           'ab.exe',
@@ -711,6 +717,81 @@ describe('body', () => {
           assert.deepEqual(names, ['evil.exe'])
         })
       }
+    })
+
+    describe('mime_defect', () => {
+      const defects = (lines) => {
+        const body = new Body()
+        const found = []
+        body.on('mime_defect', (defect) => found.push(defect))
+        body.state = 'headers'
+        for (const line of lines) body.parse_more(`${line}\n`)
+        body.parse_end()
+        return found
+      }
+
+      it('a well-formed message has none', () => {
+        assert.deepEqual(
+          defects([
+            'Content-Type: multipart/mixed; boundary="b"',
+            '',
+            '--b',
+            'Content-Disposition: attachment; filename="a \\"q\\".txt"',
+            '',
+            'x',
+            '--b--',
+          ]),
+          [],
+        )
+      })
+
+      it('unclosed quote in Content-Type', () => {
+        assert.deepEqual(
+          defects([
+            'Content-Type: multipart/mixed; foo="x; boundary=abc',
+            '',
+            'x',
+          ]),
+          ['unclosed_quote(content-type)', 'no_boundary'],
+        )
+      })
+
+      it('unclosed quote in a nested Content-Disposition', () => {
+        assert.deepEqual(
+          defects([
+            'Content-Type: multipart/mixed; boundary=b',
+            '',
+            '--b',
+            'Content-Disposition: attachment; filename="evil.exe',
+            '',
+            'x',
+            '--b--',
+          ]),
+          ['unclosed_quote(content-disposition)'],
+        )
+      })
+
+      it('repeated Content-Type in a nested part', () => {
+        assert.deepEqual(
+          defects([
+            'Content-Type: multipart/mixed; boundary=b',
+            '',
+            '--b',
+            'Content-Type: text/plain',
+            'Content-Type: application/octet-stream',
+            '',
+            'x',
+            '--b--',
+          ]),
+          ['repeated(content-type)'],
+        )
+      })
+
+      it('multipart without a boundary', () => {
+        assert.deepEqual(defects(['Content-Type: multipart/mixed', '', 'x']), [
+          'no_boundary',
+        ])
+      })
     })
 
     describe('content-type-name', () => {

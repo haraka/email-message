@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - perf: Header.remove() strips matches in one pass
 - fix(body): read the multipart boundary and attachment filename from the raw header with a quote-aware parser
 - fix(rfc2231): a bare value ends at `;`
+- fix(body): keep a boundary's leading space
+- feat(body): emit mime_defect for ambiguous MIME
 
 ### [2.0.1] - 2026-12-03
 
