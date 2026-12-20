@@ -188,21 +188,20 @@ describe('AttachmentStream', () => {
       })
     }
 
-    it('an unhandled abort still ends the stream and its piped destination', () => {
+    it('an unhandled abort closes piped destinations unfinished', async () => {
       const s = new AttachmentStream(new Header(), { maxPauseBuffered: 4 })
-      let finished = false
       const dest = new Writable({ write: (c, e, cb) => cb() })
-      dest.on('finish', () => (finished = true))
-      let ends = 0
-      s.on('end', () => ends++)
+      const events = []
+      dest.on('finish', () => events.push('finish'))
+      dest.on('close', () => events.push('close'))
+      s.on('end', () => events.push('end'))
       s.pipe(dest)
       s.pause()
       s.emit_data(Buffer.from('too long'))
       s.emit_end(true)
-      assert.equal(ends, 1)
-      return new Promise((resolve) =>
-        setImmediate(() => resolve(assert.ok(finished))),
-      )
+      await new Promise((resolve) => setImmediate(resolve))
+      assert.ok(s.aborted)
+      assert.deepEqual(events, ['close'])
     })
 
     it('a handled abort emits error, not end', () => {

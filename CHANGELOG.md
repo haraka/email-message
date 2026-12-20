@@ -15,7 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(body): child events reach later listeners
 - fix(body): banner without </body> appends
 - fix(body): no buffers for empty parts
-- fix(attachment): end once, in order, on abort
+- fix(attachment): end once, in order
+- fix(attachment): an abort fails closed
 - fix(header): decode non-ASCII by origin
 - fix(header): join characters split across words
 - fix(header): parse() after add() indexes once
