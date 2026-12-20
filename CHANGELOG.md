@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(header): add() leaves no whitespace-only line
 - fix(body): allocate part buffers on use
 - feat(body): cap MIME parts; emit too_many_parts
+- feat(body): emit malformed_header
 - fix(header): non-ASCII text already decoded as UTF-8
 - fix(header): join a character split across encoded-words
 - doc: mime_defect event and its codes

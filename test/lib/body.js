@@ -732,6 +732,26 @@ describe('body', () => {
       assert.equal(part.bodytext, 'visit http://evil.example\n')
     })
 
+    it('a non-header line in part headers emits malformed_header', () => {
+      const body = new Body()
+      const defects = []
+      body.on('mime_defect', (d) => defects.push(d))
+      body.state = 'headers'
+      for (const line of [
+        'Content-Type: multipart/mixed; boundary=b',
+        '',
+        '--b',
+        'Content-Type: text/plain',
+        'not a header',
+        '--b--',
+      ]) {
+        body.parse_more(`${line}\n`)
+      }
+      body.parse_end()
+      assert.deepEqual(defects, ['malformed_header'])
+      assert.equal(body.children[0].bodytext, 'not a header\n')
+    })
+
     it('a part that ends inside its headers still has them parsed', () => {
       const part = partBody(['Content-Type: text/html'])
       assert.equal(part.header.get('content-type'), 'text/html\n')
