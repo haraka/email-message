@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
-import Header from '../../lib/header.js'
+import Header, { contentTypeCharset } from '../../lib/header.js'
 
 const rawLines = [
   'Return-Path: <helpme@gmail.com>',
@@ -254,6 +254,15 @@ describe('header', () => {
       ])
       const decoded = h.get_decoded('x-bio')
       assert.ok(decoded.includes('l\xf8v\xeas'))
+    })
+
+    it('a charset that is not a charset name is skipped for the next instance', () => {
+      const h = new Header()
+      h.parse([
+        "Content-Type: text/plain; charset*=utf-8''x%0D%0Aforged\n",
+        'Content-Type: text/plain; charset=iso-8859-1\n',
+      ])
+      assert.equal(contentTypeCharset(h), 'iso-8859-1')
     })
 
     it('non-ASCII header ignores an x-charset decoy', () => {

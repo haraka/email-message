@@ -203,6 +203,11 @@ describe('body', () => {
         "text/plain; charset*=us-ascii''iso-8859-1",
         'iso-8859-1',
       ],
+      [
+        'CR/LF in an RFC 2231 value',
+        "text/plain; charset*=utf-8''x%0D%0Aforged",
+        'UTF-8',
+      ],
     ]) {
       it(`body charset: ${label}`, () => {
         const body = new Body()
