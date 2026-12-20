@@ -922,7 +922,7 @@ describe('body', () => {
         assert.equal(body.children[1].bodytext, 'hi\n')
       })
 
-      it('a filter added to the top part after a part began applies to it', () => {
+      it("a filter added before a part's first line applies to it", () => {
         const body = new Body()
         body.state = 'headers'
         for (const line of [
@@ -931,14 +931,98 @@ describe('body', () => {
           '--b',
           'Content-Type: text/plain',
           '',
-          'hi',
         ]) {
           body.parse_more(`${line}\n`)
         }
         body.add_filter((c, e, buf) => Buffer.concat([buf, Buffer.from('X')]))
+        body.parse_more('hi\n')
         body.parse_more('--b--\n')
         body.parse_end()
         assert.equal(body.children[0].bodytext, 'hi\nX')
+      })
+
+      it("a filter added after a part's lines went out repeats none", () => {
+        const body = new Body()
+        body.state = 'headers'
+        let out = ''
+        for (const line of [
+          'Content-Type: multipart/mixed; boundary=b',
+          '',
+          '--b',
+          'Content-Type: text/plain',
+          '',
+          'line1',
+        ]) {
+          out += body.parse_more(`${line}\n`)
+        }
+        body.add_filter((c, e, buf) => Buffer.concat([buf, Buffer.from('X')]))
+        out += body.parse_more('line2\n')
+        out += body.parse_more('--b--\n')
+        out += body.parse_end()
+        assert.equal(out.split('line1').length - 1, 1, out)
+        assert.equal(out.split('line2').length - 1, 1, out)
+      })
+
+      for (const ct of ['Content-Type:', 'Content-Type: text/html foo']) {
+        it(`filters skip a part handled as an attachment (${ct})`, () => {
+          const types = []
+          const body = new Body()
+          body.set_banner(['BANNER', '<P>BANNER</P>'])
+          body.on('attachment_start', (type) => types.push(type))
+          body.state = 'headers'
+          let out = ''
+          for (const line of [
+            'Content-Type: multipart/mixed; boundary=b',
+            '',
+            '--b',
+            ct,
+            'Content-Transfer-Encoding: base64',
+            '',
+            'QUJD',
+            '--b--',
+          ]) {
+            out += body.parse_more(`${line}\n`)
+          }
+          out += body.parse_end()
+          assert.deepEqual(types, ['application/octet-stream'])
+          assert.ok(!out.includes('BANNER'), out)
+          assert.ok(out.includes('QUJD\n--b--\n'), out)
+        })
+      }
+
+      it('emits too_deep past maxMimeDepth', () => {
+        const defects = []
+        const body = new Body(undefined, { maxMimeDepth: 1 })
+        body.on('mime_defect', (d) => defects.push(d))
+        body.state = 'headers'
+        for (const line of [
+          'Content-Type: multipart/mixed; boundary=a',
+          '',
+          '--a',
+          'Content-Type: multipart/mixed; boundary=b',
+          '',
+          '--b',
+          'Content-Type: application/pdf',
+          '',
+          'JVBE',
+          '--b--',
+          '--a--',
+        ]) {
+          body.parse_more(`${line}\n`)
+        }
+        body.parse_end()
+        assert.deepEqual(defects, ['too_deep'])
+      })
+
+      it('reports a repeated Content-Transfer-Encoding', () => {
+        const { defects } = parse([
+          'Content-Type: application/pdf',
+          'Content-Transfer-Encoding: 7bit',
+          'Content-Transfer-Encoding: base64',
+          '',
+          'JVBE',
+        ])
+        assert.deepEqual(defects, ['repeated(content-transfer-encoding)'])
       })
 
       it('a part with no body still reports its defects', () => {

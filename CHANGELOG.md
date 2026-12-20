@@ -6,12 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - change(body): one parser for MIME fields
 - feat(body): cap parts; emit too_many_parts
+- feat(body): emit too_deep past maxMimeDepth
+- feat(body): defect for repeated CTE
 - feat(body): emit malformed_header
 - fix(body): truncated multipart ends last part
 - fix(body): only an empty line ends part headers
 - fix(body): the first known CTE applies
 - fix(body): base64 tail, noise, padded chunks
-- fix(body): filters run once per part
+- fix(body): filters run once per text part
 - fix(body): child events reach later listeners
 - fix(body): banner without </body> appends
 - fix(body): no buffers for empty parts
