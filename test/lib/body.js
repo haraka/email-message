@@ -1002,6 +1002,23 @@ describe('body', () => {
       })
     })
 
+    for (const type of ['text/plain', 'application/octet-stream']) {
+      it(`decodes separately padded base64 chunks in ${type}`, () => {
+        const parsed = attachmentContents([
+          `Content-Type: ${type}`,
+          'Content-Transfer-Encoding: base64',
+          '',
+          'SGVsbG8=',
+          'IHNwYW0gdmlhZ3Jh',
+          'IQ==Pw==',
+        ])
+        parsed.body.parse_end()
+        const text =
+          type === 'text/plain' ? parsed.body.bodytext : contents(parsed)[0][0]
+        assert.equal(text, 'Hello spam viagra!?')
+      })
+    }
+
     it('decodes the last group of an unpadded base64 body', () => {
       const body = new Body()
       body.state = 'headers'

@@ -4,32 +4,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
-- change(body): read MIME fields once, from the raw header
-- fix(body): encoded-word Content-Type is not a type
-- fix(body): compare a disposition type whole
-- fix(body): run filters once per part, not per epilogue line
-- fix(body): child parts' events bubble to listeners added later
-- fix(body): a part with no body reports its defects
-- fix(header): decode on read, after any Content-Type change
-- fix(body): end the last part of a truncated multipart
-- fix(body): decode the tail of unpadded base64
-- fix(body): HTML banner without a closing tag appends
-- fix(attachment): emit end once; pipe keeps order
-- fix(header): parse() after add() indexes once
-- fix(header): add() accepts non-string values
-- fix(body): only an empty line ends part headers
-- fix(body): the first known Content-Transfer-Encoding applies
-- fix(body): a non-header line starts a part's body
-- fix(body): skip non-base64 characters
-- fix(header): add() refuses invalid header names
-- fix(header): add() leaves no whitespace-only line
-- fix(body): allocate part buffers on use
-- feat(body): cap MIME parts; emit too_many_parts
+- change(body): one parser for MIME fields
+- feat(body): cap parts; emit too_many_parts
 - feat(body): emit malformed_header
-- fix(header): non-ASCII text already decoded as UTF-8
-- fix(header): join a character split across encoded-words
-- doc: mime_defect event and its codes
-- fix(attachment): an unhandled abort error is logged
+- fix(body): truncated multipart ends its last part
+- fix(body): only an empty line ends part headers
+- fix(body): the first known CTE applies
+- fix(body): base64 tail, noise, padded chunks
+- fix(body): filters run once per part
+- fix(body): child events reach later listeners
+- fix(body): banner without </body> appends
+- fix(body): no buffers for empty parts
+- fix(attachment): end once, in order, on abort
+- fix(header): decode non-ASCII by origin, on read
+- fix(header): join characters split across words
+- fix(header): parse() after add() indexes once
+- fix(header): drop orphan continuation lines
+- fix(header): add() validates names and values
+- doc: mime_defect event and codes
 - fix: read charset with a quote-aware parser
 - fix(body): strip C1, line separators, bidi from filenames
 - fix(header): decode RFC 2231 parameters in place
