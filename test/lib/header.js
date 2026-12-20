@@ -255,6 +255,15 @@ describe('header', () => {
       const decoded = h.get_decoded('x-bio')
       assert.ok(decoded.includes('l\xf8v\xeas'))
     })
+
+    it('non-ASCII header ignores an x-charset decoy', () => {
+      const h = new Header()
+      h.parse([
+        'Content-Type: text/plain; x-charset=koi8-r; charset=iso-8859-1\n',
+        'X-Bio: Matt l\xf8v\xeas Haraka\n',
+      ])
+      assert.ok(h.get_decoded('x-bio').includes('l\xf8v\xeas'))
+    })
   })
 
   describe('remove', () => {

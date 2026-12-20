@@ -4,6 +4,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix: read charset with a quote-aware parser
+- fix(body): strip C1, line separators, bidi from filenames
+
 ### [2.0.2] - 2026-12-19
 
 - feat(body): emit mime_defect for ambiguous MIME

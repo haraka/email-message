@@ -186,6 +186,39 @@ describe('body', () => {
       }
     })
 
+    for (const [label, contentType, expected] of [
+      [
+        'x-charset decoy',
+        'text/plain; x-charset=koi8-r; charset=iso-8859-1',
+        'iso-8859-1',
+      ],
+      [
+        'decoy inside a quoted parameter',
+        'text/plain; name="charset=koi8-r"',
+        'UTF-8',
+      ],
+      ['QP-encoded value', 'text/plain; charset=3D"iso-8859-1"', 'iso-8859-1'],
+      [
+        'RFC 2231 value',
+        "text/plain; charset*=us-ascii''iso-8859-1",
+        'iso-8859-1',
+      ],
+    ]) {
+      it(`body charset: ${label}`, () => {
+        const body = new Body()
+        body.state = 'headers' // HACK
+        for (const line of [
+          `Content-Type: ${contentType}\n`,
+          '\n',
+          'caf\xe9\n',
+        ]) {
+          body.parse_more(Buffer.from(line, 'binary'))
+        }
+        body.parse_end()
+        assert.equal(body.body_encoding, expected)
+      })
+    }
+
     it('parse_start with invalid CTE', () => {
       const body = new Body()
       body.header.add('Content-Transfer-Encoding', 'invalid-cte')
@@ -677,6 +710,26 @@ describe('body', () => {
         [
           'CR/LF in an RFC 2231 value',
           "attachment; filename*=utf-8''a%0D%0Ab.exe",
+          'ab.exe',
+        ],
+        [
+          'C1 control (NEL) in an RFC 2231 value',
+          "attachment; filename*=utf-8''a%C2%85b.exe",
+          'ab.exe',
+        ],
+        [
+          'U+2028 and U+2029 line separators',
+          "attachment; filename*=utf-8''a%E2%80%A8b%E2%80%A9c.exe",
+          'abc.exe',
+        ],
+        [
+          'right-to-left override disguising the extension',
+          "attachment; filename*=utf-8''invoice%E2%80%AEfdp.exe",
+          'invoicefdp.exe',
+        ],
+        [
+          'bidi isolate and mark in an encoded-word',
+          'attachment; filename="=?utf-8?Q?a=E2=81=A6b=E2=80=8F.exe?="',
           'ab.exe',
         ],
       ]
