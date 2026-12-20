@@ -139,6 +139,48 @@ describe('Vulnerabilities', () => {
     })
   }
 
+  test('base64 made of many padded chunks decodes in linear time', () => {
+    const timeDecode = (n) => {
+      const body = new Body()
+      body.state = 'headers'
+      for (const line of [
+        'Content-Type: text/plain',
+        'Content-Transfer-Encoding: base64',
+        '',
+      ]) {
+        body.parse_more(`${line}\n`)
+      }
+      body.parse_more(`${'QQ=='.repeat(n)}\n`)
+      const started = process.hrtime.bigint()
+      body.parse_end()
+      return Number(process.hrtime.bigint() - started) / 1e6
+    }
+    timeDecode(10_000)
+    const small = timeDecode(25_000)
+    const large = timeDecode(200_000)
+    assert.ok(
+      large < Math.max(small * 20, 100),
+      `25k=${small.toFixed(1)}ms 200k=${large.toFixed(1)}ms`,
+    )
+  })
+
+  test('empty MIME parts do not each allocate parse buffers', () => {
+    const before = process.memoryUsage().arrayBuffers
+    const body = new Body()
+    body.state = 'headers'
+    body.parse_more('Content-Type: multipart/mixed; boundary=b\n')
+    body.parse_more('\n')
+    for (let i = 0; i < 1000; i++) {
+      body.parse_more('--b\n')
+      body.parse_more('\n')
+      body.parse_more('x\n')
+    }
+    body.parse_end()
+    const grown = process.memoryUsage().arrayBuffers - before
+    // two 64 KiB buffers each would be 131 MB
+    assert.ok(grown < 32e6, `arrayBuffers grew ${(grown / 1e6).toFixed(1)} MB`)
+  })
+
   test('RFC 2047 encoded-word quadratic ReDoS', () => {
     // Two decode_header regexes used to backtrack quadratically: the
     // whitespace-collapse between adjacent encoded-words, and the encoded-word

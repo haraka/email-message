@@ -107,6 +107,16 @@ describe('header', () => {
           '🧡You can  get a date with me if you seek a beautiful companion.💞',
       },
       {
+        name: 'UTF-8 character split across two encoded-words',
+        input: ['Subject: =?UTF-8?Q?caf=C3?= =?UTF-8?Q?=A9?='],
+        expected: 'café',
+      },
+      {
+        name: 'split character across B and Q words in one charset',
+        input: ['Subject: =?utf-8?B?Y2Fmww==?= =?UTF-8?Q?=A9?='],
+        expected: 'café',
+      },
+      {
         name: 'Invalid encoding type',
         input: ['Subject: =?UTF-8?Z?foo?='],
         expected: '=?UTF-8?Z?foo?=',
@@ -356,6 +366,37 @@ describe('header', () => {
       assert.equal(contentTypeCharset(h), 'iso-8859-1')
     })
 
+    for (const [label, subject] of [
+      ['already decoded as UTF-8', 'Привет'],
+      [
+        'raw UTF-8 bytes decoded as latin1',
+        Buffer.from('Привет').toString('latin1'),
+      ],
+      [
+        'raw charset bytes decoded as latin1',
+        Buffer.from([0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2]).toString('latin1'),
+      ],
+    ]) {
+      it(`non-ASCII header ${label}, with a windows-1251 Content-Type`, () => {
+        const h = new Header()
+        h.parse([
+          'Content-Type: text/plain; charset=windows-1251\n',
+          `Subject: ${subject}\n`,
+        ])
+        assert.equal(h.get_decoded('subject'), 'Привет')
+      })
+    }
+
+    it('decodes raw 8-bit text by a Content-Type added after it', () => {
+      const h = new Header()
+      const cp1251 = Buffer.from([0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2]).toString(
+        'latin1',
+      )
+      h.parse([`Subject: ${cp1251}\n`])
+      h.add_end('Content-Type', 'text/plain; charset=windows-1251')
+      assert.equal(h.get_decoded('subject'), 'Привет')
+    })
+
     it('non-ASCII header ignores an x-charset decoy', () => {
       const h = new Header()
       h.parse([
@@ -363,6 +404,122 @@ describe('header', () => {
         'X-Bio: Matt l\xf8v\xeas Haraka\n',
       ])
       assert.ok(h.get_decoded('x-bio').includes('l\xf8v\xeas'))
+    })
+  })
+
+  describe('parse after add', () => {
+    it('indexes added headers once', () => {
+      const h = new Header()
+      h.add('X-Added', 'a')
+      h.add_end('X-Appended', 'b')
+      h.parse(['Subject: s\n'])
+      h.parse(['X-Late: l\n'])
+      assert.deepEqual(h.get_all('x-added'), ['a'])
+      assert.deepEqual(h.get_all('x-appended'), ['b'])
+      assert.deepEqual(h.get_all('subject'), ['s\n'])
+      assert.equal(h.get_decoded('x-added'), 'a')
+      assert.equal(h.get_decoded('subject'), 's')
+      assert.deepEqual(h.lines(), [
+        'X-Added: a\n',
+        'X-Appended: b\n',
+        'Subject: s\n',
+        'X-Late: l\n',
+      ])
+    })
+  })
+
+  describe('orphan continuation lines', () => {
+    it('drops one that begins the headers, so it cannot fold into a later add()', () => {
+      const h = new Header()
+      h.parse([' evil\n', 'Subject: s\n'])
+      h.add('Authentication-Results', 'x')
+      assert.equal(h.toString(), 'Authentication-Results: x\nSubject: s\n')
+      assert.deepEqual(h.invalid_headers, [' evil\n'])
+    })
+
+    it('drops one that begins a later parse()', () => {
+      const h = new Header()
+      h.add_end('Authentication-Results', 'x')
+      h.parse([' evil\n', 'Subject: s\n'])
+      assert.deepEqual(h.get_all('authentication-results'), ['x'])
+      assert.equal(h.toString(), 'Authentication-Results: x\nSubject: s\n')
+    })
+
+    it('still folds within one parse()', () => {
+      const h = new Header()
+      h.parse(['Subject: one\n', ' two\n'])
+      assert.deepEqual(h.get_all('subject'), ['one\n two\n'])
+    })
+  })
+
+  describe('headers_decoded', () => {
+    it('is an own, enumerable, assignable property', () => {
+      const h = new Header()
+      h.parse(['Subject: =?utf-8?Q?caf=C3=A9?=\n'])
+      assert.deepEqual(JSON.parse(JSON.stringify(h)).headers_decoded, {
+        subject: ['café'],
+      })
+      h.headers_decoded = { subject: ['replaced'] }
+      assert.equal(h.get_decoded('subject'), 'replaced')
+    })
+  })
+
+  describe('add header names', () => {
+    for (const key of ['A: b', 'X Foo', 'X-Foo\u00e9', ':']) {
+      it(`refuses ${JSON.stringify(key)}`, () => {
+        const h = new Header()
+        h.add(key, 'v')
+        h.add_end(key, 'v')
+        assert.deepEqual(h.lines(), [])
+      })
+    }
+
+    it('trims surrounding whitespace and strips CR/LF', () => {
+      const h = new Header()
+      h.add(' X-Foo\t', 'a')
+      h.add_end('X-Ba\r\nr', 'b')
+      assert.deepEqual(h.lines(), ['X-Foo: a\n', 'X-Bar: b\n'])
+    })
+  })
+
+  describe('add values with blank lines', () => {
+    for (const value of ['a\n\nb', 'a\n \nb', 'a\r\n\t\r\nb', 'a\n ']) {
+      it(`leaves no whitespace-only line: ${JSON.stringify(value)}`, () => {
+        const h = new Header()
+        h.add('X-Test', value)
+        const lines = h
+          .toString()
+          .split(/\r\n|\r|\n/)
+          .slice(0, -1)
+        assert.ok(
+          lines.every((l) => /\S/.test(l)),
+          JSON.stringify(h.toString()),
+        )
+      })
+    }
+
+    it('keeps a fold as it was', () => {
+      const h = new Header()
+      h.add('DKIM-Signature', 'v=1;\r\n\tb=abc')
+      assert.equal(h.toString(), 'DKIM-Signature: v=1;\r\n\tb=abc\n')
+    })
+  })
+
+  describe('add non-string values', () => {
+    it('stringifies a number', () => {
+      const h = new Header()
+      h.add('X-Count', 5)
+      h.add_end('X-Score', 1.5)
+      assert.equal(h.get('x-count'), '5')
+      assert.equal(h.get('x-score'), '1.5')
+    })
+
+    it('treats null and undefined as empty', () => {
+      const h = new Header()
+      h.add('X-Null', null)
+      h.add_end('X-Undef', undefined)
+      assert.deepEqual(h.get_all('x-null'), [''])
+      assert.deepEqual(h.get_all('x-undef'), [''])
     })
   })
 

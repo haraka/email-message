@@ -4,6 +4,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- change(body): one parser for MIME fields
+- feat(body): cap parts; emit too_many_parts
+- feat(body): emit too_deep past maxMimeDepth
+- feat(body): defect for repeated CTE
+- feat(body): emit malformed_header
+- fix(body): truncated multipart ends last part
+- fix(body): only an empty line ends part headers
+- fix(body): the first known CTE applies
+- fix(body): base64 tail, noise, padded chunks
+- fix(body): filters run once per text part
+- fix(body): child events reach later listeners
+- fix(body): banner without </body> appends
+- fix(body): no buffers for empty parts
+- fix(attachment): end once, in order
+- fix(attachment): an abort fails closed
+- fix(header): decode non-ASCII by origin
+- fix(header): join characters split across words
+- fix(header): parse() after add() indexes once
+- fix(header): drop orphan continuation lines
+- fix(header): add() validates names and values
+- doc: mime_defect event and codes
 - fix: read charset with a quote-aware parser
 - fix(body): strip C1, line separators, bidi from filenames
 - fix(header): decode RFC 2231 parameters in place

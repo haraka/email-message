@@ -173,6 +173,134 @@ describe('AttachmentStream', () => {
         stream.emit_end(true)
       }))
 
+    for (const [label, setup] of [
+      ['no error listener', () => {}],
+      [
+        'piped, with no error listener',
+        (s) => s.pipe(new Writable({ write: (c, e, cb) => cb() })),
+      ],
+    ]) {
+      it(`an overflowing pause buffer does not throw with ${label}`, () => {
+        const s = new AttachmentStream(new Header(), { maxPauseBuffered: 4 })
+        setup(s)
+        s.pause()
+        assert.doesNotThrow(() => s.emit_data(Buffer.from('too long')))
+      })
+    }
+
+    const overflow = (s) => {
+      s.pause()
+      s.emit_data(Buffer.from('too long'))
+      s.emit_end(true)
+    }
+    const settle = () => new Promise((resolve) => setImmediate(resolve))
+    const watched = (dest, events, withErrorListener) => {
+      dest.on('finish', () => events.push('finish'))
+      dest.on('close', () => events.push('close'))
+      if (withErrorListener) dest.on('error', () => events.push('error'))
+      return dest
+    }
+
+    it('an unhandled abort closes piped destinations unfinished', async () => {
+      const s = new AttachmentStream(new Header(), { maxPauseBuffered: 4 })
+      const events = []
+      s.on('end', () => events.push('end'))
+      s.pipe(watched(new Writable({ write: (c, e, cb) => cb() }), events))
+      overflow(s)
+      await settle()
+      assert.ok(s.aborted)
+      assert.deepEqual(events, ['close'])
+    })
+
+    it('an abort errors a destination that listens for errors', async () => {
+      const s = new AttachmentStream(new Header(), { maxPauseBuffered: 4 })
+      const events = []
+      s.pipe(watched(new Writable({ write: (c, e, cb) => cb() }), events, true))
+      overflow(s)
+      await settle()
+      assert.deepEqual(events, ['error', 'close'])
+    })
+
+    for (const withErrorListener of [false, true]) {
+      it(`piping after an abort closes the destination (error listener: ${withErrorListener})`, async () => {
+        const s = new AttachmentStream(new Header(), { maxPauseBuffered: 4 })
+        overflow(s)
+        const events = []
+        s.pipe(
+          watched(
+            new Writable({ write: (c, e, cb) => cb() }),
+            events,
+            withErrorListener,
+          ),
+        )
+        await settle()
+        assert.deepEqual(
+          events,
+          withErrorListener ? ['error', 'close'] : ['close'],
+        )
+      })
+    }
+
+    it('piping after an abort errors a destination whose error listener follows pipe()', async () => {
+      const s = new AttachmentStream(new Header(), { maxPauseBuffered: 4 })
+      overflow(s)
+      const events = []
+      const ws = new Writable({ write: (c, e, cb) => cb() })
+      s.pipe(ws)
+      watched(ws, events, true)
+      await settle()
+      assert.deepEqual(events, ['error', 'close'])
+    })
+
+    it('an abort errors a destination whose error listener follows pipe()', async () => {
+      const s = new AttachmentStream(new Header(), { maxPauseBuffered: 4 })
+      const events = []
+      const ws = new Writable({ write: (c, e, cb) => cb() })
+      s.pipe(ws)
+      watched(ws, events, true)
+      overflow(s)
+      await settle()
+      assert.deepEqual(events, ['error', 'close'])
+    })
+
+    it('a handled abort emits error, not end', () => {
+      const s = new AttachmentStream(new Header(), { maxPauseBuffered: 4 })
+      const events = []
+      s.on('error', () => events.push('error'))
+      s.on('end', () => events.push('end'))
+      s.pause()
+      s.emit_data(Buffer.from('too long'))
+      assert.deepEqual(events, ['error'])
+    })
+
+    it('emits end once, however often it resumes', () => {
+      let ends = 0
+      stream.on('end', () => ends++)
+      stream.pause()
+      stream.emit_end()
+      stream.resume()
+      stream.resume()
+      stream.emit_end()
+      stream.emit_end(true)
+      assert.equal(ends, 1)
+    })
+
+    it('pipe emits data buffered while paused before newer data', () => {
+      const chunks = []
+      const dest = new Writable({
+        write(chunk, enc, cb) {
+          chunks.push(chunk.toString())
+          cb()
+        },
+      })
+      stream.pause()
+      stream.emit_data(Buffer.from('a'))
+      stream.pipe(dest)
+      stream.emit_data(Buffer.from('b'))
+      stream.emit_end()
+      assert.deepEqual(chunks, ['a', 'b'])
+    })
+
     it('destroy', () => {
       assert.doesNotThrow(() => stream.destroy())
     })
