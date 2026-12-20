@@ -387,6 +387,16 @@ describe('header', () => {
       })
     }
 
+    it('decodes raw 8-bit text by a Content-Type added after it', () => {
+      const h = new Header()
+      const cp1251 = Buffer.from([0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2]).toString(
+        'latin1',
+      )
+      h.parse([`Subject: ${cp1251}\n`])
+      h.add_end('Content-Type', 'text/plain; charset=windows-1251')
+      assert.equal(h.get_decoded('subject'), 'Привет')
+    })
+
     it('non-ASCII header ignores an x-charset decoy', () => {
       const h = new Header()
       h.parse([
@@ -439,6 +449,18 @@ describe('header', () => {
       const h = new Header()
       h.parse(['Subject: one\n', ' two\n'])
       assert.deepEqual(h.get_all('subject'), ['one\n two\n'])
+    })
+  })
+
+  describe('headers_decoded', () => {
+    it('is an own, enumerable, assignable property', () => {
+      const h = new Header()
+      h.parse(['Subject: =?utf-8?Q?caf=C3=A9?=\n'])
+      assert.deepEqual(JSON.parse(JSON.stringify(h)).headers_decoded, {
+        subject: ['café'],
+      })
+      h.headers_decoded = { subject: ['replaced'] }
+      assert.equal(h.get_decoded('subject'), 'replaced')
     })
   })
 

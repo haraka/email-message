@@ -4,6 +4,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- change(body): read MIME fields once, from the raw header
+- fix(body): encoded-word Content-Type is not a type
+- fix(body): compare a disposition type whole
+- fix(body): run filters once per part, not per epilogue line
+- fix(body): child parts' events bubble to listeners added later
+- fix(body): a part with no body reports its defects
+- fix(header): decode on read, after any Content-Type change
 - fix(body): end the last part of a truncated multipart
 - fix(body): decode the tail of unpadded base64
 - fix(body): HTML banner without a closing tag appends

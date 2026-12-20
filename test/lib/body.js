@@ -791,6 +791,169 @@ describe('body', () => {
       assert.equal(body.bodytext, 'hello spam')
     })
 
+    describe('one reading of the MIME fields', () => {
+      const parse = (lines, setup) => {
+        const body = new Body()
+        setup?.(body)
+        const seen = { types: [], defects: [] }
+        body.on('attachment_start', (ct) => seen.types.push(ct))
+        body.on('mime_defect', (d) => seen.defects.push(d))
+        body.state = 'headers'
+        let out = ''
+        for (const line of lines) out += body.parse_more(`${line}\n`)
+        out += body.parse_end()
+        return { body, out, ...seen }
+      }
+
+      it('an encoded-word is not a Content-Type', () => {
+        const { body, types, defects } = parse([
+          'Content-Type: =?us-ascii?Q?multipart/mixed?=; boundary=b',
+          '',
+          '--b',
+          'Content-Type: application/x-exe',
+          '',
+          'MZ',
+          '--b--',
+        ])
+        assert.equal(body.children.length, 0)
+        assert.equal(types.length, 1, 'scanned as an attachment')
+        assert.ok(defects.includes('ambiguous_params(content-type)'))
+      })
+
+      it('a disposition type is compared whole, not by prefix', () => {
+        const { types } = parse([
+          'Content-Type: text/plain',
+          'Content-Disposition: attachmentish',
+          '',
+          'hi',
+        ])
+        assert.deepEqual(types, [])
+      })
+
+      it('runs filters once per part, not per epilogue line', () => {
+        const calls = []
+        parse(
+          [
+            'Content-Type: multipart/mixed; boundary=b',
+            '',
+            '--b',
+            'Content-Type: text/plain',
+            '',
+            'hi',
+            '--b--',
+            'epilogue 1',
+            'epilogue 2',
+          ],
+          (b) => b.add_filter((ct) => void calls.push(ct.split(';')[0])),
+        )
+        assert.deepEqual(calls, ['text/plain', 'multipart/mixed'])
+      })
+
+      it('a listener added while a part is open hears that part', () => {
+        const body = new Body()
+        body.state = 'headers'
+        for (const line of [
+          'Content-Type: multipart/mixed; boundary=b',
+          '',
+          '--b',
+        ]) {
+          body.parse_more(`${line}\n`)
+        }
+        const types = []
+        body.on('attachment_start', (ct) => types.push(ct))
+        for (const line of [
+          'Content-Type: application/pdf',
+          '',
+          'JVBE',
+          '--b--',
+        ]) {
+          body.parse_more(`${line}\n`)
+        }
+        body.parse_end()
+        assert.deepEqual(types, ['application/pdf'])
+      })
+
+      it('a present but invalid Content-Type is an attachment', () => {
+        const names = []
+        const body = new Body()
+        body.on('attachment_start', (ct, name) => names.push(name))
+        body.state = 'headers'
+        for (const line of [
+          'Content-Type: multipart/mixed; boundary=b',
+          '',
+          '--b',
+          'Content-Type: application/pdf name="x.exe"',
+          'Content-Transfer-Encoding: base64',
+          '',
+          'TVo=',
+          '--b--',
+        ]) {
+          body.parse_more(`${line}\n`)
+        }
+        body.parse_end()
+        assert.equal(names.length, 1)
+        assert.equal(body.children[0].bodytext, '')
+      })
+
+      it('a filter added to one part applies to that part only', () => {
+        const body = new Body()
+        body.on('attachment_start', (ct, name, part) =>
+          part.add_filter((c, e, buf) =>
+            Buffer.concat([buf, Buffer.from('X')]),
+          ),
+        )
+        body.state = 'headers'
+        for (const line of [
+          'Content-Type: multipart/mixed; boundary=b',
+          '',
+          '--b',
+          'Content-Type: application/pdf',
+          '',
+          'JVBE',
+          '--b',
+          'Content-Type: text/plain',
+          '',
+          'hi',
+          '--b--',
+        ]) {
+          body.parse_more(`${line}\n`)
+        }
+        body.parse_end()
+        assert.equal(body.children[1].bodytext, 'hi\n')
+      })
+
+      it('a filter added to the top part after a part began applies to it', () => {
+        const body = new Body()
+        body.state = 'headers'
+        for (const line of [
+          'Content-Type: multipart/mixed; boundary=b',
+          '',
+          '--b',
+          'Content-Type: text/plain',
+          '',
+          'hi',
+        ]) {
+          body.parse_more(`${line}\n`)
+        }
+        body.add_filter((c, e, buf) => Buffer.concat([buf, Buffer.from('X')]))
+        body.parse_more('--b--\n')
+        body.parse_end()
+        assert.equal(body.children[0].bodytext, 'hi\nX')
+      })
+
+      it('a part with no body still reports its defects', () => {
+        const { defects } = parse([
+          'Content-Type: multipart/mixed; boundary=b',
+          '',
+          '--b',
+          'Content-Type: text/plain',
+          'Content-Type: text/html',
+          '--b--',
+        ])
+        assert.deepEqual(defects, ['repeated(content-type)'])
+      })
+    })
+
     describe('part cap', () => {
       const parse = (lines, maxMimeParts) => {
         const body = new Body(undefined, { maxMimeParts })
