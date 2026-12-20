@@ -387,12 +387,28 @@ describe('header', () => {
     })
   })
 
-  it('a continuation that begins a later parse() re-indexes the header it continues', () => {
-    const h = new Header()
-    h.parse(['Subject: one\n'])
-    h.parse([' two\n'])
-    assert.deepEqual(h.get_all('subject'), ['one\n two\n'])
-    assert.deepEqual(h.lines(), ['Subject: one\n two\n'])
+  describe('orphan continuation lines', () => {
+    it('drops one that begins the headers, so it cannot fold into a later add()', () => {
+      const h = new Header()
+      h.parse([' evil\n', 'Subject: s\n'])
+      h.add('Authentication-Results', 'x')
+      assert.equal(h.toString(), 'Authentication-Results: x\nSubject: s\n')
+      assert.deepEqual(h.invalid_headers, [' evil\n'])
+    })
+
+    it('drops one that begins a later parse()', () => {
+      const h = new Header()
+      h.add_end('Authentication-Results', 'x')
+      h.parse([' evil\n', 'Subject: s\n'])
+      assert.deepEqual(h.get_all('authentication-results'), ['x'])
+      assert.equal(h.toString(), 'Authentication-Results: x\nSubject: s\n')
+    })
+
+    it('still folds within one parse()', () => {
+      const h = new Header()
+      h.parse(['Subject: one\n', ' two\n'])
+      assert.deepEqual(h.get_all('subject'), ['one\n two\n'])
+    })
   })
 
   describe('add non-string values', () => {
