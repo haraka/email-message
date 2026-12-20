@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - change(body): one parser for MIME fields
 - feat(body): cap parts; emit too_many_parts
 - feat(body): emit malformed_header
-- fix(body): truncated multipart ends its last part
+- fix(body): truncated multipart ends last part
 - fix(body): only an empty line ends part headers
 - fix(body): the first known CTE applies
 - fix(body): base64 tail, noise, padded chunks
@@ -16,7 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(body): banner without </body> appends
 - fix(body): no buffers for empty parts
 - fix(attachment): end once, in order, on abort
-- fix(header): decode non-ASCII by origin, on read
+- fix(header): decode non-ASCII by origin
 - fix(header): join characters split across words
 - fix(header): parse() after add() indexes once
 - fix(header): drop orphan continuation lines
