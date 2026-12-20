@@ -4,7 +4,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+### [2.1.0] - 2026-12-20
+
 - change(body): one parser for MIME fields
+- doc: mime_defect event and codes
 - feat(body): cap parts; emit too_many_parts
 - feat(body): emit too_deep past maxMimeDepth
 - feat(body): defect for repeated CTE
@@ -24,10 +27,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(header): parse() after add() indexes once
 - fix(header): drop orphan continuation lines
 - fix(header): add() validates names and values
-- doc: mime_defect event and codes
 - fix: read charset with a quote-aware parser
-- fix(body): strip C1, line separators, bidi from filenames
-- fix(header): decode RFC 2231 parameters in place
+- fix(body): strip C1, line separators, bidi from filenames (#38)
+- fix(header): decode RFC 2231 parameters in place (#39)
 
 ### [2.0.2] - 2026-12-19
 
@@ -215,3 +217,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 [2.0.0]: https://github.com/haraka/email-message/releases/tag/v2.0.0
 [2.0.1]: https://github.com/haraka/email-message/releases/tag/v2.0.1
 [2.0.2]: https://github.com/haraka/email-message/releases/tag/v2.0.2
+[2.1.0]: https://github.com/haraka/email-message/releases/tag/v2.1.0
