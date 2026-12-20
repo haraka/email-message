@@ -655,6 +655,12 @@ describe('body', () => {
         assert.deepEqual(contents(parsed), [['abcd', 1]])
       })
 
+      it('skips characters outside the base64 alphabet without shifting groups', () => {
+        const parsed = attachmentContents([...base64, 'QUJD!REVG', 'R0hJ'])
+        parsed.body.parse_end()
+        assert.deepEqual(contents(parsed), [['ABCDEFGHI', 1]])
+      })
+
       it('ends the attachment of a multipart truncated before its closing boundary', () => {
         const parsed = attachmentContents([
           'Content-Type: multipart/mixed; boundary=b',
@@ -700,6 +706,54 @@ describe('body', () => {
       parsed.body.parse_end()
       assert.deepEqual(contents(parsed), [['MZ\n', 1]])
     })
+
+    const partBody = (partLines) => {
+      const body = new Body()
+      body.state = 'headers'
+      for (const line of [
+        'Content-Type: multipart/mixed; boundary=b',
+        '',
+        '--b',
+        ...partLines,
+        '--b--',
+      ]) {
+        body.parse_more(`${line}\n`)
+      }
+      body.parse_end()
+      return body.children[0]
+    }
+
+    it('a part whose separator is a whitespace-only line still has its body read', () => {
+      const part = partBody([
+        'Content-Type: text/plain',
+        ' ',
+        'visit http://evil.example',
+      ])
+      assert.equal(part.bodytext, 'visit http://evil.example\n')
+    })
+
+    it('a part that ends inside its headers still has them parsed', () => {
+      const part = partBody(['Content-Type: text/html'])
+      assert.equal(part.header.get('content-type'), 'text/html\n')
+    })
+
+    for (const first of ['', 'bogus']) {
+      it(`a ${first ? 'bogus' : 'blank'} first Content-Transfer-Encoding yields to the next`, () => {
+        const body = new Body()
+        body.state = 'headers'
+        for (const line of [
+          'Content-Type: text/plain',
+          `Content-Transfer-Encoding: ${first}`,
+          'Content-Transfer-Encoding: base64',
+          '',
+          'aGVsbG8gc3BhbQ==',
+        ]) {
+          body.parse_more(`${line}\n`)
+        }
+        body.parse_end()
+        assert.equal(body.bodytext, 'hello spam')
+      })
+    }
 
     it('the first of repeated Content-Transfer-Encodings applies', () => {
       const body = new Body()

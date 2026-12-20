@@ -11,7 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(header): parse() after add() indexes once
 - fix(header): add() accepts non-string values
 - fix(body): only an empty line ends part headers
-- fix(body): the first Content-Transfer-Encoding applies
+- fix(body): the first known Content-Transfer-Encoding applies
+- fix(body): a non-header line starts a part's body
+- fix(body): skip non-base64 characters
+- fix(header): add() refuses invalid header names
+- fix(header): add() leaves no whitespace-only line
 - fix(attachment): an unhandled abort error is logged
 - fix: read charset with a quote-aware parser
 - fix(body): strip C1, line separators, bidi from filenames

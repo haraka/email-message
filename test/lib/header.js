@@ -411,6 +411,47 @@ describe('header', () => {
     })
   })
 
+  describe('add header names', () => {
+    for (const key of ['A: b', 'X Foo', 'X-Foo\u00e9', ':']) {
+      it(`refuses ${JSON.stringify(key)}`, () => {
+        const h = new Header()
+        h.add(key, 'v')
+        h.add_end(key, 'v')
+        assert.deepEqual(h.lines(), [])
+      })
+    }
+
+    it('trims surrounding whitespace and strips CR/LF', () => {
+      const h = new Header()
+      h.add(' X-Foo\t', 'a')
+      h.add_end('X-Ba\r\nr', 'b')
+      assert.deepEqual(h.lines(), ['X-Foo: a\n', 'X-Bar: b\n'])
+    })
+  })
+
+  describe('add values with blank lines', () => {
+    for (const value of ['a\n\nb', 'a\n \nb', 'a\r\n\t\r\nb', 'a\n ']) {
+      it(`leaves no whitespace-only line: ${JSON.stringify(value)}`, () => {
+        const h = new Header()
+        h.add('X-Test', value)
+        const lines = h
+          .toString()
+          .split(/\r\n|\r|\n/)
+          .slice(0, -1)
+        assert.ok(
+          lines.every((l) => /\S/.test(l)),
+          JSON.stringify(h.toString()),
+        )
+      })
+    }
+
+    it('keeps a fold as it was', () => {
+      const h = new Header()
+      h.add('DKIM-Signature', 'v=1;\r\n\tb=abc')
+      assert.equal(h.toString(), 'DKIM-Signature: v=1;\r\n\tb=abc\n')
+    })
+  })
+
   describe('add non-string values', () => {
     it('stringifies a number', () => {
       const h = new Header()
