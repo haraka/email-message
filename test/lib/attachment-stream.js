@@ -173,6 +173,34 @@ describe('AttachmentStream', () => {
         stream.emit_end(true)
       }))
 
+    it('emits end once, however often it resumes', () => {
+      let ends = 0
+      stream.on('end', () => ends++)
+      stream.pause()
+      stream.emit_end()
+      stream.resume()
+      stream.resume()
+      stream.emit_end()
+      stream.emit_end(true)
+      assert.equal(ends, 1)
+    })
+
+    it('pipe emits data buffered while paused before newer data', () => {
+      const chunks = []
+      const dest = new Writable({
+        write(chunk, enc, cb) {
+          chunks.push(chunk.toString())
+          cb()
+        },
+      })
+      stream.pause()
+      stream.emit_data(Buffer.from('a'))
+      stream.pipe(dest)
+      stream.emit_data(Buffer.from('b'))
+      stream.emit_end()
+      assert.deepEqual(chunks, ['a', 'b'])
+    })
+
     it('destroy', () => {
       assert.doesNotThrow(() => stream.destroy())
     })

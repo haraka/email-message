@@ -296,6 +296,19 @@ describe('body', () => {
       )
     })
 
+    for (const [label, html, expected] of [
+      ['ends in a multi-byte character', 'café', 'café<P>B</P>'],
+      ['ends in CRLF', 'hello\r\n', 'hello<P>B</P>\r\n'],
+      ['is empty', '', '<P>B</P>'],
+    ]) {
+      it(`insert_banner without a closing tag appends when the html ${label}`, () => {
+        const body = new Body()
+        body.set_banner(['T', 'B'])
+        const out = body.filters[0]('text/html', 'UTF-8', Buffer.from(html))
+        assert.equal(out.toString(), expected)
+      })
+    }
+
     it('insert_banner: html insertion', () => {
       const body = new Body()
       body.header.add('Content-Type', 'text/html')
@@ -608,6 +621,103 @@ describe('body', () => {
       body.parse_end()
       return names
     }
+
+    const attachmentContents = (lines, { pause = false } = {}) => {
+      const body = new Body()
+      const parts = []
+      body.on('attachment_start', (ct, filename, part, stream) => {
+        const p = { chunks: [], ends: 0 }
+        parts.push(p)
+        stream.on('data', (d) => p.chunks.push(d))
+        stream.on('end', () => p.ends++)
+        if (pause) stream.pause()
+      })
+      body.state = 'headers'
+      for (const line of lines) body.parse_more(`${line}\n`)
+      return { body, parts }
+    }
+    const contents = ({ parts }) =>
+      parts.map((p) => [Buffer.concat(p.chunks).toString(), p.ends])
+
+    describe('attachment content', () => {
+      const octets = ['Content-Type: application/octet-stream']
+      const base64 = [...octets, 'Content-Transfer-Encoding: base64', '']
+
+      it('decodes the last group of unpadded base64', () => {
+        const parsed = attachmentContents([...base64, 'YWJjZA'])
+        parsed.body.parse_end()
+        assert.deepEqual(contents(parsed), [['abcd', 1]])
+      })
+
+      it('decodes base64 split into lines shorter than a group', () => {
+        const parsed = attachmentContents([...base64, 'YW', 'Jj', 'ZA=='])
+        parsed.body.parse_end()
+        assert.deepEqual(contents(parsed), [['abcd', 1]])
+      })
+
+      it('ends the attachment of a multipart truncated before its closing boundary', () => {
+        const parsed = attachmentContents([
+          'Content-Type: multipart/mixed; boundary=b',
+          '',
+          '--b',
+          ...octets,
+          '',
+          'data',
+        ])
+        parsed.body.parse_end()
+        assert.deepEqual(contents(parsed), [['data\n', 1]])
+      })
+
+      it('force_end ends a paused attachment of a truncated multipart', () => {
+        const parsed = attachmentContents(
+          [
+            'Content-Type: multipart/mixed; boundary=b',
+            '',
+            '--b',
+            ...octets,
+            '',
+            'data',
+          ],
+          { pause: true },
+        )
+        parsed.body.force_end()
+        assert.deepEqual(contents(parsed), [['data\n', 1]])
+      })
+    })
+
+    it('decodes the last group of an unpadded base64 body', () => {
+      const body = new Body()
+      body.state = 'headers'
+      for (const line of [
+        'Content-Type: text/plain',
+        'Content-Transfer-Encoding: base64',
+        '',
+        'YWJjZA',
+      ]) {
+        body.parse_more(`${line}\n`)
+      }
+      body.parse_end()
+      assert.equal(body.bodytext, 'abcd')
+    })
+
+    it('a truncated multipart returns the text its last part held for filters', () => {
+      const body = new Body()
+      body.set_banner(['BANNER', '<b>BANNER</b>'])
+      body.state = 'headers'
+      let out = ''
+      for (const line of [
+        'Content-Type: multipart/mixed; boundary=b',
+        '',
+        '--b',
+        'Content-Type: text/plain',
+        '',
+        'hello',
+      ]) {
+        out += body.parse_more(`${line}\n`)
+      }
+      out += body.parse_end()
+      assert.match(out, /hello\n\nBANNER\n/)
+    })
 
     describe('multipart boundary', () => {
       const cases = [

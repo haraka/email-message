@@ -366,6 +366,53 @@ describe('header', () => {
     })
   })
 
+  describe('parse after add', () => {
+    it('indexes added headers once', () => {
+      const h = new Header()
+      h.add('X-Added', 'a')
+      h.add_end('X-Appended', 'b')
+      h.parse(['Subject: s\n'])
+      h.parse(['X-Late: l\n'])
+      assert.deepEqual(h.get_all('x-added'), ['a'])
+      assert.deepEqual(h.get_all('x-appended'), ['b'])
+      assert.deepEqual(h.get_all('subject'), ['s\n'])
+      assert.equal(h.get_decoded('x-added'), 'a')
+      assert.equal(h.get_decoded('subject'), 's')
+      assert.deepEqual(h.lines(), [
+        'X-Added: a\n',
+        'X-Appended: b\n',
+        'Subject: s\n',
+        'X-Late: l\n',
+      ])
+    })
+  })
+
+  it('a continuation that begins a later parse() re-indexes the header it continues', () => {
+    const h = new Header()
+    h.parse(['Subject: one\n'])
+    h.parse([' two\n'])
+    assert.deepEqual(h.get_all('subject'), ['one\n two\n'])
+    assert.deepEqual(h.lines(), ['Subject: one\n two\n'])
+  })
+
+  describe('add non-string values', () => {
+    it('stringifies a number', () => {
+      const h = new Header()
+      h.add('X-Count', 5)
+      h.add_end('X-Score', 1.5)
+      assert.equal(h.get('x-count'), '5')
+      assert.equal(h.get('x-score'), '1.5')
+    })
+
+    it('treats null and undefined as empty', () => {
+      const h = new Header()
+      h.add('X-Null', null)
+      h.add_end('X-Undef', undefined)
+      assert.deepEqual(h.get_all('x-null'), [''])
+      assert.deepEqual(h.get_all('x-undef'), [''])
+    })
+  })
+
   describe('remove', () => {
     it('removes only specified header', () => {
       const h = makeHeader()
