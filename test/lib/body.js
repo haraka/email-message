@@ -16,8 +16,10 @@ const _fill_body = (body, quote = '') => {
   body.parse_more('\n')
   body.parse_more('--abcdef\n')
   body.parse_more('Content-Type: text/plain; charset=UTF-8; format=flowed;\n')
-  body.parse_more(' URL*0="ftp://"\n')
-  body.parse_more(' URL*1="cs.utk.edu/pub/moore/bulk-mailer/bulk-mailer.tar"\n')
+  body.parse_more(' URL*0="ftp://";\n')
+  body.parse_more(
+    ' URL*1="cs.utk.edu/pub/moore/bulk-mailer/bulk-mailer.tar";\n',
+  )
   body.parse_more(" title*=us-ascii'en-us'This%20is%20%2A%2A%2Afun%2A%2A%2A\n")
   body.parse_more('Content-Transfer-Encoding: quoted-printable\n')
   body.parse_more('\n')
@@ -27,8 +29,8 @@ const _fill_body = (body, quote = '') => {
   body.parse_more('\n')
   let text = body.parse_more('--abcdef\n')
   body.parse_more('Content-Type: text/html; charset=UTF-8;\n')
-  body.parse_more(" title*0*=us-ascii'en'This%20is%20even%20more%20\n")
-  body.parse_more(' title*1*=%2A%2A%2Afun%2A%2A%2A%20\n')
+  body.parse_more(" title*0*=us-ascii'en'This%20is%20even%20more%20;\n")
+  body.parse_more(' title*1*=%2A%2A%2Afun%2A%2A%2A%20;\n')
   body.parse_more(' title*2="isn\'t it!"\n')
   body.parse_more('Content-Disposition: inline; \n')
   body.parse_more(
@@ -477,7 +479,7 @@ describe('body', () => {
         body.children[0].header
           .get_decoded('content-type')
           .indexOf(
-            'URL="ftp://cs.utk.edu/pub/moore/bulk-mailer/bulk-mailer.tar";',
+            'url="ftp://cs.utk.edu/pub/moore/bulk-mailer/bulk-mailer.tar"',
           ) > 0,
       )
       assert.ok(
@@ -496,7 +498,7 @@ describe('body', () => {
       assert.ok(
         body.children[0].header
           .get_decoded('content-type')
-          .indexOf('title="This is ***fun***";') > 0,
+          .indexOf('title="This is ***fun***"') > 0,
       )
     })
 
@@ -507,7 +509,7 @@ describe('body', () => {
       assert.ok(
         body.children[1].header
           .get_decoded('content-type')
-          .indexOf('title="This is even more ***fun*** isn\'t it!";') > 0,
+          .indexOf('title="This is even more ***fun*** isn\'t it!"') > 0,
       )
     })
   })

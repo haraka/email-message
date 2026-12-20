@@ -113,6 +113,32 @@ describe('Vulnerabilities', () => {
     )
   })
 
+  for (const [name, build] of Object.entries({
+    'many sections': (n) =>
+      Array.from({ length: n / 10 }, (_, i) => `x*${i}=y`).join('; '),
+    'many parameters': (n) =>
+      Array.from({ length: n / 10 }, (_, i) => `k${i}*=y`).join('; '),
+    'huge section number': (n) => `x*${'9'.repeat(n)}=y`,
+    'giant value': (n) => `x*=${'a'.repeat(n)}`,
+  })) {
+    test(`RFC 2231 decoding is linear: ${name}`, () => {
+      const timeParse = (n) => {
+        const lines = [`Content-Disposition: attachment; ${build(n)}\n`]
+        const started = process.hrtime.bigint()
+        new Header().parse(lines)
+        return Number(process.hrtime.bigint() - started) / 1e6
+      }
+
+      timeParse(10_000) // warm up
+      const small = timeParse(100_000)
+      const large = timeParse(800_000)
+      assert.ok(
+        large < Math.max(small * 20, 100),
+        `non-linear: 100KB=${small.toFixed(1)}ms 800KB=${large.toFixed(1)}ms`,
+      )
+    })
+  }
+
   test('RFC 2047 encoded-word quadratic ReDoS', () => {
     // Two decode_header regexes used to backtrack quadratically: the
     // whitespace-collapse between adjacent encoded-words, and the encoded-word

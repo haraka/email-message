@@ -239,6 +239,78 @@ describe('header', () => {
       assert.deepEqual(h.get_all('x-test'), ['one', 'two'])
     })
 
+    describe('RFC 2231', () => {
+      const decoded = (name, value) => {
+        const h = new Header()
+        h.parse([`${name}: ${value}\n`])
+        return h.get_decoded(name)
+      }
+
+      for (const [label, value, expected] of [
+        [
+          'replaces the encoded parameter',
+          "attachment; filename*=utf-8''caf%C3%A9.txt",
+          'attachment; filename="café.txt"',
+        ],
+        [
+          'escapes a decoded quote so it cannot forge a parameter',
+          "attachment; filename*=utf-8''a%22%3B%20name%3D%22evil.exe",
+          'attachment; filename="a\\"; name=\\"evil.exe"',
+        ],
+        [
+          'strips a decoded CR/LF',
+          "attachment; filename*=utf-8''a%0D%0AX-Evil:%201",
+          'attachment; filename="aX-Evil: 1"',
+        ],
+        [
+          'decodes a non-UTF-8 charset',
+          "attachment; filename*=iso-8859-1''caf%E9.txt",
+          'attachment; filename="café.txt"',
+        ],
+        [
+          'decodes each parameter with its own charset',
+          "attachment; name*=iso-8859-1''caf%E9; title*=utf-8''caf%C3%A9",
+          'attachment; name="café"; title="café"',
+        ],
+        [
+          'leaves plain sections percent-encoded',
+          'attachment; filename*0="100%25"; filename*1=".txt"',
+          'attachment; filename="100%25.txt"',
+        ],
+        [
+          'ignores *= inside a quoted value',
+          'attachment; filename="safe.txt"; x="filename*=evil.exe"',
+          'attachment; filename="safe.txt"; x="filename*=evil.exe"',
+        ],
+        [
+          'joins sections case-insensitively',
+          'attachment; FILENAME*0=a; filename*1=b.exe',
+          'attachment; filename="ab.exe"',
+        ],
+        [
+          'does not decode a literal encoded-word twice',
+          "attachment; filename*=utf-8''invoice%3D%3Futf-8%3FQ%3F%3D2Eexe%3F%3D",
+          'attachment; filename="invoice=?utf-8?Q?=2Eexe?="',
+        ],
+        [
+          'still decodes an encoded-word in a plain parameter',
+          'attachment; name="=?utf-8?Q?caf=C3=A9?="; title*=utf-8\'\'x',
+          'attachment; name="café"; title="x"',
+        ],
+      ]) {
+        it(label, () => {
+          assert.equal(decoded('Content-Disposition', value), expected)
+        })
+      }
+
+      it('is not applied outside MIME parameter headers', () => {
+        assert.equal(
+          decoded('Subject', 'Re: price*=5 today'),
+          'Re: price*=5 today',
+        )
+      })
+    })
+
     it('RFC2231 decodeURIComponent failure', () => {
       const h = new Header()
       h.parse(['Content-Disposition: attachment; filename*=%E8%AC%9B%E6%BC%94'])
