@@ -303,6 +303,25 @@ describe('header', () => {
         })
       }
 
+      for (const [label, value] of [
+        [
+          'a quoted leading value',
+          `"attachment; filename=evil.exe"; filename*=utf-8''safe.txt`,
+        ],
+        [
+          'an escaped ; in the leading value',
+          `attachment\\; filename=evil.exe; filename*=utf-8''safe.txt`,
+        ],
+        [
+          'a quote in a parameter name',
+          `attachment; x"; filename=evil.exe; y*=utf-8''z`,
+        ],
+      ]) {
+        it(`leaves ${label} unrebuilt`, () => {
+          assert.equal(decoded('Content-Disposition', value), value)
+        })
+      }
+
       it('is not applied outside MIME parameter headers', () => {
         assert.equal(
           decoded('Subject', 'Re: price*=5 today'),
