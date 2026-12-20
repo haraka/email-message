@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - fix: read charset with a quote-aware parser
 - fix(body): strip C1, line separators, bidi from filenames
+- fix(header): decode RFC 2231 parameters in place
 
 ### [2.0.2] - 2026-12-19
 

@@ -76,11 +76,14 @@ header.get_all('received') // ['from mx1 ...', 'from mx2 ...']
 
 ### `header.get_decoded(key)` → `string`
 
-Like `get()`, but with RFC 2047 encoded-words decoded and RFC 2231 parameter
-continuations resolved. Use this for display or further parsing.
+Like `get()`, but with RFC 2047 encoded-words decoded. A Content-Type or
+Content-Disposition with RFC 2231 parameters is rebuilt with every parameter
+decoded and quoted, names lower-cased. Use this for display or further parsing.
 
 ```js
 header.get_decoded('subject') // 'Hello World'
+// Content-Disposition: attachment; filename*=iso-8859-1''caf%E9.txt
+header.get_decoded('content-disposition') // 'attachment; filename="café.txt"'
 ```
 
 ### `header.get_addresses(key)` → `(Address | Group)[]`
