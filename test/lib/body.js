@@ -685,6 +685,38 @@ describe('body', () => {
       })
     })
 
+    it('a whitespace-only line in part headers is a fold, not their end', () => {
+      const parsed = attachmentContents([
+        'Content-Type: multipart/mixed; boundary=b',
+        '',
+        '--b',
+        'Content-Type: text/plain',
+        ' ',
+        'Content-Disposition: attachment; filename=evil.exe',
+        '',
+        'MZ',
+        '--b--',
+      ])
+      parsed.body.parse_end()
+      assert.deepEqual(contents(parsed), [['MZ\n', 1]])
+    })
+
+    it('the first of repeated Content-Transfer-Encodings applies', () => {
+      const body = new Body()
+      body.state = 'headers'
+      for (const line of [
+        'Content-Type: text/plain',
+        'Content-Transfer-Encoding: base64',
+        'Content-Transfer-Encoding: 7bit',
+        '',
+        'aGVsbG8gc3BhbQ==',
+      ]) {
+        body.parse_more(`${line}\n`)
+      }
+      body.parse_end()
+      assert.equal(body.bodytext, 'hello spam')
+    })
+
     it('decodes the last group of an unpadded base64 body', () => {
       const body = new Body()
       body.state = 'headers'

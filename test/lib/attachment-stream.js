@@ -173,6 +173,21 @@ describe('AttachmentStream', () => {
         stream.emit_end(true)
       }))
 
+    for (const [label, setup] of [
+      ['no error listener', () => {}],
+      [
+        'piped, with no error listener',
+        (s) => s.pipe(new Writable({ write: (c, e, cb) => cb() })),
+      ],
+    ]) {
+      it(`an overflowing pause buffer does not throw with ${label}`, () => {
+        const s = new AttachmentStream(new Header(), { maxPauseBuffered: 4 })
+        setup(s)
+        s.pause()
+        assert.doesNotThrow(() => s.emit_data(Buffer.from('too long')))
+      })
+    }
+
     it('emits end once, however often it resumes', () => {
       let ends = 0
       stream.on('end', () => ends++)
