@@ -4,7 +4,8 @@ import { decode } from '../../lib/rfc2047.js'
 
 // Render each encoded-word as <charset|encoding|text> so the extracted fields
 // and the passthrough/whitespace handling are both visible in the output.
-const mark = (charset, encoding, text) => `<${charset}|${encoding}|${text}>`
+const mark = (charset, words) =>
+  words.map(({ encoding, text }) => `<${charset}|${encoding}|${text}>`).join('')
 const render = (str) => decode(str, mark)
 
 describe('rfc2047', () => {
@@ -41,6 +42,23 @@ describe('rfc2047', () => {
       })
       assert.equal(calls, 0)
       assert.equal(out, '=?UTF-8?Z?foo?= =?bad')
+    })
+  })
+
+  describe('runs', () => {
+    const runs = (str) =>
+      decode(str, (charset, words) => `[${charset}:${words.length}]`)
+
+    it('passes adjacent words in one charset together, ignoring case', () => {
+      assert.equal(runs('=?a?Q?x?= =?A?B?eQ==?='), '[a:2]')
+    })
+
+    it('splits a run at a change of charset', () => {
+      assert.equal(runs('=?a?Q?x?= =?b?Q?y?= =?b?Q?z?='), '[a:1][b:2]')
+    })
+
+    it('splits a run at literal text', () => {
+      assert.equal(runs('=?a?Q?x?= and =?a?Q?y?='), '[a:1] and [a:1]')
     })
   })
 

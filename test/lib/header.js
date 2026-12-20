@@ -107,6 +107,16 @@ describe('header', () => {
           '🧡You can  get a date with me if you seek a beautiful companion.💞',
       },
       {
+        name: 'UTF-8 character split across two encoded-words',
+        input: ['Subject: =?UTF-8?Q?caf=C3?= =?UTF-8?Q?=A9?='],
+        expected: 'café',
+      },
+      {
+        name: 'split character across B and Q words in one charset',
+        input: ['Subject: =?utf-8?B?Y2Fmww==?= =?UTF-8?Q?=A9?='],
+        expected: 'café',
+      },
+      {
         name: 'Invalid encoding type',
         input: ['Subject: =?UTF-8?Z?foo?='],
         expected: '=?UTF-8?Z?foo?=',
@@ -355,6 +365,27 @@ describe('header', () => {
       ])
       assert.equal(contentTypeCharset(h), 'iso-8859-1')
     })
+
+    for (const [label, subject] of [
+      ['already decoded as UTF-8', 'Привет'],
+      [
+        'raw UTF-8 bytes decoded as latin1',
+        Buffer.from('Привет').toString('latin1'),
+      ],
+      [
+        'raw charset bytes decoded as latin1',
+        Buffer.from([0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2]).toString('latin1'),
+      ],
+    ]) {
+      it(`non-ASCII header ${label}, with a windows-1251 Content-Type`, () => {
+        const h = new Header()
+        h.parse([
+          'Content-Type: text/plain; charset=windows-1251\n',
+          `Subject: ${subject}\n`,
+        ])
+        assert.equal(h.get_decoded('subject'), 'Привет')
+      })
+    }
 
     it('non-ASCII header ignores an x-charset decoy', () => {
       const h = new Header()

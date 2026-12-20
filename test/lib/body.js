@@ -771,6 +771,54 @@ describe('body', () => {
       assert.equal(body.bodytext, 'hello spam')
     })
 
+    describe('part cap', () => {
+      const parse = (lines, maxMimeParts) => {
+        const body = new Body(undefined, { maxMimeParts })
+        const defects = []
+        body.on('mime_defect', (d) => defects.push(d))
+        body.state = 'headers'
+        for (const line of lines) body.parse_more(`${line}\n`)
+        body.parse_end()
+        return { body, defects }
+      }
+      const parts = (n, boundary = 'b') =>
+        Array.from({ length: n }, () => [`--${boundary}`, '', 'x']).flat()
+
+      it('stops creating parts past maxMimeParts and emits too_many_parts', () => {
+        const { body, defects } = parse(
+          ['Content-Type: multipart/mixed; boundary=b', '', ...parts(5)],
+          3,
+        )
+        assert.equal(body.children.length, 3)
+        assert.deepEqual(defects, ['too_many_parts'])
+      })
+
+      it('counts nested parts against one cap for the message', () => {
+        const { defects } = parse(
+          [
+            'Content-Type: multipart/mixed; boundary=b',
+            '',
+            '--b',
+            'Content-Type: multipart/mixed; boundary=c',
+            '',
+            ...parts(3, 'c'),
+            '--c--',
+          ],
+          3,
+        )
+        assert.deepEqual(defects, ['too_many_parts'])
+      })
+
+      it('allows a message at the cap', () => {
+        const { body, defects } = parse(
+          ['Content-Type: multipart/mixed; boundary=b', '', ...parts(3)],
+          3,
+        )
+        assert.equal(body.children.length, 3)
+        assert.deepEqual(defects, [])
+      })
+    })
+
     it('decodes the last group of an unpadded base64 body', () => {
       const body = new Body()
       body.state = 'headers'

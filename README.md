@@ -171,9 +171,10 @@ to `text/plain`).
 
 `options` (optional):
 
-| Key            | Type     | Default                                    | Effect                                                                                                  |
-| -------------- | -------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `maxMimeDepth` | `number` | `mailparser.max_mime_depth` config, or 100 | Cap on nested MIME depth. Parts at or beyond the cap stop descending and emit a `Max MIME depth` error. |
+| Key            | Type     | Default                                     | Effect                                                                                                                              |
+| -------------- | -------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `maxMimeDepth` | `number` | `mailparser.max_mime_depth` config, or 100  | Cap on nested MIME depth. Parts at or beyond the cap stop descending and emit a `Max MIME depth` error.                             |
+| `maxMimeParts` | `number` | `mailparser.max_mime_parts` config, or 1000 | Cap on MIME parts in the message, nested ones included. Past it the rest is left unparsed and `mime_defect` emits `too_many_parts`. |
 
 ### `body.parse_more(line)` → `Buffer | ''`
 
@@ -240,6 +241,16 @@ body.on('mime_boundary', (line) => {
 ```
 
 Emitted at each MIME boundary line.
+
+### Event: `mime_defect`
+
+Emitted, with a code, for MIME structure that parsers read differently or that
+this one did not parse, so a caller can reject the message:
+
+- `repeated(content-type)`, `repeated(content-disposition)`: more than one instance
+- `ambiguous_params(content-type)`, `ambiguous_params(content-disposition)`: parameters that aren't strict RFC 2045 syntax, or a repeated parameter
+- `no_boundary`: a multipart without a boundary
+- `too_many_parts`: more parts than `maxMimeParts`; the rest went unparsed
 
 ### `body.add_filter(fn)`
 

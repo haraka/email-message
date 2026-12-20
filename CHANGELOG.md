@@ -16,6 +16,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(body): skip non-base64 characters
 - fix(header): add() refuses invalid header names
 - fix(header): add() leaves no whitespace-only line
+- fix(body): allocate part buffers on use
+- feat(body): cap MIME parts; emit too_many_parts
+- fix(header): non-ASCII text already decoded as UTF-8
+- fix(header): join a character split across encoded-words
+- doc: mime_defect event and its codes
 - fix(attachment): an unhandled abort error is logged
 - fix: read charset with a quote-aware parser
 - fix(body): strip C1, line separators, bidi from filenames
