@@ -912,6 +912,70 @@ describe('body', () => {
     })
   })
 
+  describe('hostile input', () => {
+    const multiparts = (n) =>
+      Array.from({ length: n }, (_, i) => [
+        `Content-Type: multipart/mixed; boundary=b${i}`,
+        '',
+        `--b${i}`,
+      ]).flat()
+
+    it('ends the parts inside a multipart at its boundary, however deep', () => {
+      const body = new Body()
+      let boundaries = 0
+      body.on('mime_boundary', () => boundaries++)
+      body.state = 'headers'
+      const lines = [
+        ...multipart_lines(multiparts(5)),
+        '--b1',
+        'Content-Type: text/plain',
+        '',
+        '-- ',
+        '--b4',
+        '--b1x',
+        '--b1--',
+        '--b0--',
+      ]
+      for (const line of lines) body.parse_more(`${line}\n`)
+      body.parse_end()
+      assert.equal(boundaries, 6)
+      const [second] = body.children
+      assert.equal(second.children.length, 2)
+      assert.equal(second.children[1].bodytext, '-- \n--b4\n--b1x\n')
+      let innermost = second.children[0]
+      while (innermost.children.length) innermost = innermost.children[0]
+      assert.equal(innermost.bodytext, 'inner\n')
+    })
+    const multipart_lines = (lines) => [...lines, '', 'inner']
+
+    for (const enc of ['base64', 'quoted-printable']) {
+      const parse = (lines) => {
+        const body = new Body()
+        const events = []
+        body.on('mime_defect', (d) => events.push(d))
+        body.state = 'headers'
+        for (const line of [
+          'Content-Type: multipart/mixed; boundary=in',
+          `Content-Transfer-Encoding: ${enc}`,
+          '',
+          ...lines,
+        ]) {
+          body.parse_more(`${line}\n`)
+        }
+        body.parse_end()
+        return events
+      }
+
+      it(`emits encoded_multipart for a ${enc} multipart without boundaries`, () => {
+        assert.deepEqual(parse(['LS1pbgo=']), ['encoded_multipart'])
+      })
+
+      it(`accepts a multipart that only claims to be ${enc}`, () => {
+        assert.deepEqual(parse(['--in', '', 'x', '--in--']), [])
+      })
+    }
+  })
+
   describe('attachments', () => {
     const attachmentNames = (contentTypes, boundary, partHeaders) => {
       const body = new Body()

@@ -193,6 +193,19 @@ describe('AttachmentStream', () => {
       s.emit_data(Buffer.from('too long'))
       s.emit_end(true)
     }
+    it('pausing after an abort leaves the connection running', () => {
+      const s = new AttachmentStream(new Header(), { maxPauseBuffered: 4 })
+      let paused = false
+      s.connection = {
+        pause: () => (paused = true),
+        resume: () => (paused = false),
+      }
+      overflow(s)
+      assert.equal(paused, false)
+      s.pause()
+      assert.equal(paused, false)
+    })
+
     const settle = () => new Promise((resolve) => setImmediate(resolve))
     const watched = (dest, events, withErrorListener) => {
       dest.on('finish', () => events.push('finish'))

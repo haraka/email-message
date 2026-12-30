@@ -6,7 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - feat(body): parse the messages in message/rfc822
 - feat(body): cap nested messages; emit too_deep
+- feat(body): emit encoded_multipart
 - fix(attachment): resume when no stream is paused
+- fix(attachment): ignore pause() after an abort
+- fix(body): bound the memory cost of short lines
+- fix(body): look for boundaries only in -- lines
 
 ### [2.1.0] - 2026-12-20
 
