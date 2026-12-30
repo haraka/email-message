@@ -171,10 +171,11 @@ to `text/plain`).
 
 `options` (optional):
 
-| Key            | Type     | Default                                     | Effect                                                                                                                              |
-| -------------- | -------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `maxMimeDepth` | `number` | `mailparser.max_mime_depth` config, or 100  | Cap on nested MIME depth. Past it the rest is left unparsed and `mime_defect` emits `too_deep`.                                     |
-| `maxMimeParts` | `number` | `mailparser.max_mime_parts` config, or 1000 | Cap on MIME parts in the message, nested ones included. Past it the rest is left unparsed and `mime_defect` emits `too_many_parts`. |
+| Key               | Type     | Default                                      | Effect                                                                                                                              |
+| ----------------- | -------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `maxMimeDepth`    | `number` | `mailparser.max_mime_depth` config, or 100   | Cap on nested MIME depth. Past it the rest is left unparsed and `mime_defect` emits `too_deep`.                                     |
+| `maxMessageDepth` | `number` | `mailparser.max_message_depth` config, or 20 | Cap on messages contained in messages. Past it the rest is left unparsed and `mime_defect` emits `too_deep`.                        |
+| `maxMimeParts`    | `number` | `mailparser.max_mime_parts` config, or 1000  | Cap on MIME parts in the message, nested ones included. Past it the rest is left unparsed and `mime_defect` emits `too_many_parts`. |
 
 ### `body.parse_more(line)` → `Buffer | ''`
 
@@ -210,6 +211,12 @@ body                   ← multipart/alternative
   body.children[0]     ← text/plain
   body.children[1]     ← text/html
 ```
+
+A `message/rfc822` or `message/global` part, or a part of a `multipart/digest`
+without a `Content-Type`, has one child: the message it contains. Its
+attachments, boundaries and defects are emitted like any other's. Filters and
+banners don't apply to it. The part's own `bodytext`, or attachment stream, has
+the whole message as text; the `bodytext` of a message inside that one is empty.
 
 ### `body.header` → `Header`
 
@@ -252,7 +259,7 @@ this one did not parse, so a caller can reject the message:
 - `no_boundary`: a multipart without a boundary
 - `malformed_header`: a part header line that is neither a header nor a fold; the part's body starts there
 - `too_many_parts`: more parts than `maxMimeParts`; the rest went unparsed
-- `too_deep`: parts nested deeper than `maxMimeDepth`; the rest went unparsed
+- `too_deep`: parts nested deeper than `maxMimeDepth`, or messages than `maxMessageDepth`; the rest went unparsed
 
 ### `body.add_filter(fn)`
 
