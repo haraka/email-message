@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
+import iconv from 'iconv-lite'
 import Body from '../../lib/body.js'
 
 const _fill_body = (body, quote = '') => {
@@ -909,6 +910,174 @@ describe('body', () => {
       for (const line of lines) body.parse_more(`${line}\n`)
       body.force_end()
       assert.equal(ends, 1)
+    })
+  })
+
+  describe('delivered mail', () => {
+    const run = (lines, setup) => {
+      const body = new Body()
+      setup(body)
+      body.state = 'headers'
+      const out = lines.map((line) =>
+        body.parse_more(Buffer.isBuffer(line) ? line : `${line}\n`),
+      )
+      out.push(body.parse_end())
+      return { body, output: Buffer.concat(out.map((o) => Buffer.from(o))) }
+    }
+    const banner = (body) => body.set_banner(['BANNER', 'HTML'])
+    const between = (headers, content) => [
+      'Content-Type: multipart/mixed; boundary=out',
+      '',
+      '--out',
+      ...headers,
+      ...content,
+      '--out',
+      'Content-Type: application/x',
+      '',
+      'x',
+      '--out--',
+    ]
+    // the lines that replace a part's own
+    const partOf = (headers, content) => {
+      const { output } = run(between(headers, content), banner)
+      const [, part] = output.toString().split(/^--out\n/m)
+      return part.slice(`${headers.join('\n')}\n`.length)
+    }
+
+    for (const [name, headers, expected] of [
+      ['html', ['Content-Type: text/html'], '\n<P>HTML</P>\n'],
+      ['text', ['Content-Type: text/plain'], '\n\nBANNER\n'],
+      [
+        'base64',
+        ['Content-Type: text/html', 'Content-Transfer-Encoding: base64'],
+        `\n${Buffer.from('<P>HTML</P>').toString('base64')}\n`,
+      ],
+      [
+        'quoted-printable',
+        [
+          'Content-Type: text/plain',
+          'Content-Transfer-Encoding: quoted-printable',
+        ],
+        '\n\nBANNER\n',
+      ],
+    ]) {
+      it(`a banner in an empty ${name} part leaves the next boundary on its own line`, () => {
+        assert.equal(partOf(headers, ['']), expected)
+      })
+    }
+
+    it('a filtered part without a final line break leaves the next boundary on its own line', () => {
+      const { output } = run(
+        between(['Content-Type: text/plain'], ['', 'a']),
+        (b) =>
+          b.add_filter((ct) =>
+            /plain/.test(ct) ? Buffer.from('b') : undefined,
+          ),
+      )
+      assert.match(output.toString(), /\n\nb\n--out\n/)
+    })
+
+    it('puts no banner in the headers of a part without a body', () => {
+      assert.equal(partOf(['Content-Type: text/html'], []), '')
+    })
+
+    it('keeps raw 8-bit characters in quoted-printable text', () => {
+      const { body, output } = run(
+        [
+          'Content-Type: text/plain; charset=utf-8',
+          'Content-Transfer-Encoding: quoted-printable',
+          '',
+          Buffer.from('café 中 =C3=A9\n'),
+        ],
+        banner,
+      )
+      assert.equal(body.bodytext, 'café 中 é\n\nBANNER\n')
+      assert.match(
+        output.toString(),
+        /\n\ncaf=C3=A9 =E4=B8=AD =C3=A9\n\nBANNER\n$/,
+      )
+    })
+
+    it('leaves the messages of a digest out of banners', () => {
+      const lines = [
+        'Content-Type: multipart/digest; boundary=d',
+        '',
+        '--d',
+        '',
+        'Content-Type: text/html',
+        '',
+        '<p>x</p>',
+        '--d--',
+      ]
+      const { body, output } = run(lines, banner)
+      assert.equal(output.toString(), lines.map((l) => `${l}\n`).join(''))
+      assert.equal(body.children[0].ct, 'message/rfc822')
+    })
+
+    for (const [enc, content] of [
+      ['quoted-printable', ['hello =C3=A9 =', 'world', '=61 ']],
+      ['base64', ['SGVs', 'bG8gd29y', 'bGQK']],
+      ['7bit', ['hello', 'world']],
+    ]) {
+      const lines = [
+        'Content-Type: text/plain',
+        `Content-Transfer-Encoding: ${enc}`,
+        '',
+        ...content,
+      ]
+      for (const [what, filter] of [
+        ['returns nothing', () => {}],
+        ['returns the same content', (ct, e, buf) => Buffer.from(buf)],
+      ]) {
+        it(`a filter that ${what} leaves ${enc} text as it was`, () => {
+          const { output } = run(lines, (b) => b.add_filter(filter))
+          assert.equal(output.toString(), lines.map((l) => `${l}\n`).join(''))
+        })
+      }
+
+      it(`applies a filter that changes ${enc} text in place`, () => {
+        const { body } = run(lines, (b) =>
+          b.add_filter((ct, e, buf) => void buf.write('J')),
+        )
+        assert.match(body.bodytext, /^Jello/)
+      })
+    }
+
+    for (const charset of ['utf-16le', 'utf-16be', 'utf-16']) {
+      for (const [type, text, expected] of [
+        ['html', '<body>hé</BODY>', '<body>hé<P>HTML</P></BODY>'],
+        ['html', 'hé\r\n', 'hé<P>HTML</P>\r\n'],
+        ['plain', 'hé', 'hé\nBANNER\n'],
+      ]) {
+        it(`puts a banner in ${charset} text/${type} ${JSON.stringify(text)}`, () => {
+          const { body, output } = run(
+            [
+              `Content-Type: text/${type}; charset=${charset}`,
+              'Content-Transfer-Encoding: base64',
+              '',
+              iconv.encode(text, charset).toString('base64'),
+            ],
+            banner,
+          )
+          assert.equal(body.bodytext, expected)
+          const [, sent] = output.toString().split('\n\n')
+          assert.equal(
+            iconv.decode(Buffer.from(sent, 'base64'), charset),
+            expected,
+          )
+        })
+      }
+    }
+
+    it('ends once', () => {
+      const body = new Body()
+      banner(body)
+      body.state = 'headers'
+      for (const line of ['Content-Type: text/plain', '', 'x']) {
+        body.parse_more(`${line}\n`)
+      }
+      assert.match(body.parse_end().toString(), /BANNER/)
+      assert.equal(body.parse_end().toString(), '')
     })
   })
 

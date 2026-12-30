@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(attachment): ignore pause() after an abort
 - fix(body): bound the memory cost of short lines
 - fix(body): look for boundaries only in -- lines
+- fix(body): a banner no longer hides a boundary
+- fix(body): encode a banner in an empty part
+- fix(body): keep 8-bit in quoted-printable text
+- fix(body): digest parts default to message/rfc822
+- fix(body): no-op filters leave text as received
+- fix(body): encode banner markup in UTF-16 text
 
 ### [2.1.0] - 2026-12-20
 
