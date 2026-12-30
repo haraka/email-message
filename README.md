@@ -171,11 +171,12 @@ to `text/plain`).
 
 `options` (optional):
 
-| Key               | Type     | Default                                      | Effect                                                                                                                              |
-| ----------------- | -------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `maxMimeDepth`    | `number` | `mailparser.max_mime_depth` config, or 100   | Cap on nested MIME depth. Past it the rest is left unparsed and `mime_defect` emits `too_deep`.                                     |
-| `maxMessageDepth` | `number` | `mailparser.max_message_depth` config, or 20 | Cap on messages contained in messages. Past it the rest is left unparsed and `mime_defect` emits `too_deep`.                        |
-| `maxMimeParts`    | `number` | `mailparser.max_mime_parts` config, or 1000  | Cap on MIME parts in the message, nested ones included. Past it the rest is left unparsed and `mime_defect` emits `too_many_parts`. |
+| Key               | Type     | Default                                        | Effect                                                                                                                              |
+| ----------------- | -------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `maxMimeDepth`    | `number` | `mailparser.max_mime_depth` config, or 100     | Cap on nested MIME depth. Past it the rest is left unparsed and `mime_defect` emits `too_deep`.                                     |
+| `maxMessageDepth` | `number` | `mailparser.max_message_depth` config, or 20   | Cap on messages contained in messages. Past it the rest is left unparsed and `mime_defect` emits `too_deep`.                        |
+| `maxHeaderLines`  | `number` | `mailparser.max_header_lines` config, or 50000 | Cap on header lines in all of the message's parts. Lines past it are dropped and `mime_defect` emits `too_many_headers`.            |
+| `maxMimeParts`    | `number` | `mailparser.max_mime_parts` config, or 1000    | Cap on MIME parts in the message, nested ones included. Past it the rest is left unparsed and `mime_defect` emits `too_many_parts`. |
 
 ### `body.parse_more(line)` → `Buffer | ''`
 
@@ -257,8 +258,9 @@ this one did not parse, so a caller can reject the message:
 - `repeated(content-type)`, `repeated(content-disposition)`, `repeated(content-transfer-encoding)`: more than one instance
 - `ambiguous_params(content-type)`, `ambiguous_params(content-disposition)`: parameters that aren't strict RFC 2045 syntax, or a repeated parameter
 - `no_boundary`: a multipart without a boundary
-- `encoded_multipart`: a multipart declared as base64 or quoted-printable in which no boundary was found; its content went unparsed
+- `boundary_not_found`: a multipart with content but without its boundary; the content went unparsed
 - `malformed_header`: a part header line that is neither a header nor a fold; the part's body starts there
+- `too_many_headers`: more header lines in all parts than `maxHeaderLines`; the rest were dropped
 - `too_many_parts`: more parts than `maxMimeParts`; the rest went unparsed
 - `too_deep`: parts nested deeper than `maxMimeDepth`, or messages than `maxMessageDepth`; the rest went unparsed
 
@@ -279,7 +281,7 @@ body.add_filter((ct, enc, buf) => {
 ### `body.set_banner([textBanner, htmlBanner])`
 
 Convenience method that adds a filter inserting banners at the end of
-`text/plain` and `text/html` parts. HTML banners are wrapped in `<P>...</P>`
+`text/plain` and `text/html` parts, except in a `multipart/signed`. HTML banners are wrapped in `<P>...</P>`
 and inserted just before `</body>` or `</html>`.
 
 ```js
