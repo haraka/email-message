@@ -600,6 +600,318 @@ describe('body', () => {
     })
   })
 
+  describe('contained messages', () => {
+    const run = (lines, { setup, options, eol = '\n' } = {}) => {
+      const body = new Body(undefined, options)
+      const events = []
+      const files = {}
+      body.on('mime_defect', (d) => events.push(d))
+      body.on('attachment_start', (ct, name, part, stream) => {
+        const chunks = []
+        stream.on('data', (d) => chunks.push(d))
+        stream.on('end', () => (files[name] = Buffer.concat(chunks).toString()))
+      })
+      setup?.(body)
+      body.state = 'headers'
+      const input = lines.map((l) => `${l}${eol}`).join('')
+      let output = ''
+      for (const line of input.match(/[^\n]*\n/g))
+        output += body.parse_more(line)
+      output += body.parse_end()
+      return { body, events, files, input, output }
+    }
+
+    const message = [
+      'From: a@example.com',
+      'Subject: inner',
+      'Content-Type: multipart/mixed; boundary=in',
+      '',
+      '--in',
+      'Content-Type: text/plain',
+      '',
+      'hello',
+      '--in',
+      'Content-Type: application/octet-stream',
+      'Content-Disposition: attachment; filename=evil.exe',
+      'Content-Transfer-Encoding: base64',
+      '',
+      'TVo=',
+      '--in--',
+    ]
+    const base64 = Buffer.from(message.join('\r\n')).toString('base64')
+    const wrapped = base64.match(/.{1,75}/g)
+    const rfc822 = 'Content-Type: message/rfc822'
+    const cte = (enc) => `Content-Transfer-Encoding: ${enc}`
+    const forward = (headers, content) => [
+      'Content-Type: multipart/mixed; boundary=out',
+      '',
+      '--out',
+      'Content-Type: text/plain',
+      '',
+      'see below',
+      '--out',
+      ...headers,
+      '',
+      ...content,
+      '--out--',
+    ]
+
+    for (const [name, headers, content] of [
+      ['inline', [rfc822], message],
+      ['message/global', ['Content-Type: message/global'], message],
+      ['in base64', [rfc822, cte('base64')], wrapped],
+      ['in one line of base64', [rfc822, cte('base64')], [base64]],
+      [
+        'in unpadded base64',
+        [rfc822, cte('base64')],
+        [base64.replace(/=+$/, '')],
+      ],
+      [
+        'in quoted-printable',
+        [rfc822, cte('quoted-printable')],
+        message.flatMap((l) => {
+          const qp = l.replaceAll('=', '=3D')
+          return l.length > 9 ? [`${qp.slice(0, 9)}=`, qp.slice(9)] : [qp]
+        }),
+      ],
+      [
+        'after an mbox separator',
+        [rfc822],
+        ['From a@example.com Thu Jan 1', ...message],
+      ],
+      ['that is truncated', [rfc822], message.slice(0, -1)],
+    ]) {
+      for (const disposition of ['inline', 'attachment; filename=fwd.eml']) {
+        for (const eol of ['\n', '\r\n']) {
+          it(`finds the parts of a message ${name}, ${disposition}, ${JSON.stringify(eol)}`, () => {
+            const { body, events, files, input, output } = run(
+              forward(
+                [...headers, `Content-Disposition: ${disposition}`],
+                content,
+              ),
+              { eol },
+            )
+            assert.deepEqual(events, [])
+            assert.equal(files['evil.exe'], 'MZ')
+            const part = body.children[1]
+            assert.equal(part.children.length, 1)
+            assert.equal(part.children[0].header.get('subject').trim(), 'inner')
+            assert.equal(part.children[0].children[0].bodytext.trim(), 'hello')
+            assert.equal(output, input)
+            if (disposition === 'inline') {
+              assert.match(part.bodytext, /^Subject: inner\r?$/m)
+            } else {
+              assert.match(files['fwd.eml'], /^Subject: inner\r?$/m)
+            }
+          })
+        }
+      }
+    }
+
+    it('parses the parts of a digest that have no Content-Type as messages', () => {
+      const { files, body } = run([
+        'Content-Type: multipart/digest; boundary=out',
+        '',
+        '--out',
+        '',
+        ...message,
+        '--out',
+        'Content-Type: text/plain',
+        '',
+        ...message,
+        '--out--',
+      ])
+      assert.equal(files['evil.exe'], 'MZ')
+      assert.deepEqual(
+        body.children.map((c) => c.children.length),
+        [1, 0],
+      )
+    })
+
+    it('does not parse other message types', () => {
+      const { body } = run(
+        forward(['Content-Type: message/delivery-status'], message),
+      )
+      assert.equal(body.children[1].children.length, 0)
+    })
+
+    it('leaves contained messages out of filters and banners', () => {
+      const types = []
+      const { input, output, body } = run(forward([rfc822], message), {
+        setup: (b) => {
+          b.add_filter((ct) => void types.push(ct))
+          b.set_banner(['BANNER', '<b>BANNER</b>'])
+        },
+      })
+      assert.deepEqual(types, [
+        'text/plain',
+        'message/rfc822',
+        'multipart/mixed; boundary=out',
+      ])
+      assert.equal(output.match(/BANNER/g).length, 1)
+      assert.equal(output.replace(/\nBANNER\n/, ''), input)
+      assert.equal(body.children[1].children[0].children[0].bodytext, 'hello\n')
+    })
+
+    it('reports the defects and boundaries of a contained message', () => {
+      let boundaries = 0
+      const { events } = run(
+        forward([rfc822], ['Content-Type: multipart/mixed', '', 'x']),
+        { setup: (b) => b.on('mime_boundary', () => boundaries++) },
+      )
+      assert.deepEqual(events, ['no_boundary'])
+      assert.equal(boundaries, 2)
+      run(forward([rfc822], message), {
+        setup: (b) => b.on('mime_boundary', () => boundaries++),
+      })
+      assert.equal(boundaries, 6)
+    })
+
+    const nested = (n) => Array(n).fill([rfc822, '']).flat()
+
+    it('keeps the text of nested messages once', () => {
+      const { body, files } = run([...nested(3), ...message])
+      assert.equal(files['evil.exe'], 'MZ')
+      const [second] = body.children
+      const [third] = second.children
+      assert.match(body.bodytext, /hello/)
+      assert.equal(second.bodytext + third.bodytext, '')
+      assert.equal(third.children[0].children[0].bodytext, 'hello\n')
+    })
+
+    for (const options of [{ maxMessageDepth: 5 }, { maxMimeDepth: 5 }]) {
+      it(`caps messages in messages with ${JSON.stringify(options)}`, () => {
+        const deep = run([...nested(6), ...message], { options })
+        assert.deepEqual(deep.events, ['too_deep'])
+        assert.deepEqual(deep.files, {})
+        assert.equal(deep.output, deep.input)
+      })
+    }
+
+    it('allows as many messages in messages as maxMessageDepth', () => {
+      const { events, files } = run([...nested(5), ...message], {
+        options: { maxMessageDepth: 5 },
+      })
+      assert.deepEqual(events, [])
+      assert.equal(files['evil.exe'], 'MZ')
+    })
+
+    it('counts messages against the part cap', () => {
+      const { events, files } = run(
+        forward([`${rfc822}; name=fwd.eml`], message),
+        {
+          options: { maxMimeParts: 2 },
+        },
+      )
+      assert.deepEqual(events, ['too_many_parts'])
+      assert.deepEqual(files, {})
+    })
+
+    for (const from of ['From : a@example.com', 'From: a@example.com']) {
+      it(`keeps a first header written as ${from}`, () => {
+        const { body } = run([rfc822, '', from, ' (x)', 'Subject: s', '', 'hi'])
+        const { header } = body.children[0]
+        assert.equal(header.get('from').trim(), 'a@example.com\n (x)')
+        assert.equal(header.get('subject').trim(), 's')
+      })
+    }
+
+    it('keeps the connection paused until each of its attachments resumes', () => {
+      const calls = []
+      const connection = {
+        pause: () => calls.push('pause'),
+        resume: () => calls.push('resume'),
+      }
+      const streams = []
+      const body = new Body()
+      body.on('attachment_start', (ct, name, part, stream) => {
+        stream.connection = connection
+        stream.pause()
+        streams.push(stream)
+      })
+      body.state = 'headers'
+      const lines = forward(
+        [`${rfc822}; name=fwd.eml`, 'Content-Disposition: attachment'],
+        message,
+      )
+      for (const line of lines) body.parse_more(`${line}\n`)
+      body.parse_end()
+      assert.deepEqual(calls, ['pause', 'pause'])
+      streams[1].resume()
+      assert.deepEqual(calls, ['pause', 'pause'])
+      streams[0].resume()
+      assert.deepEqual(calls, ['pause', 'pause', 'resume'])
+    })
+
+    for (const disposition of ['inline', 'attachment; filename=fwd.eml']) {
+      it(`force_end passes on the end of an encoded message, ${disposition}`, () => {
+        const files = {}
+        const body = new Body()
+        body.on('attachment_start', (ct, name, part, stream) => {
+          files[name] = ''
+          stream.on('data', (d) => (files[name] += d))
+          stream.on('end', () => (files[name] += '|end'))
+        })
+        body.state = 'headers'
+        const inner =
+          'Content-Type: application/x; name=evil.exe\n\nMZ-payloads'
+        const encoded = Buffer.from(inner).toString('base64').replace(/=+$/, '')
+        assert.notEqual(encoded.length % 4, 0)
+        for (const line of [
+          rfc822,
+          cte('base64'),
+          `Content-Disposition: ${disposition}`,
+          '',
+          encoded,
+        ]) {
+          body.parse_more(`${line}\n`)
+        }
+        body.force_end()
+        assert.equal(files['evil.exe'], 'MZ-payloads|end')
+      })
+    }
+
+    it('force_end after parse_end leaves a paused attachment for its consumer', () => {
+      let stream
+      let data = ''
+      const body = new Body()
+      body.on('attachment_start', (ct, name, part, s) => {
+        stream = s
+        s.pause()
+      })
+      body.state = 'headers'
+      for (const line of [
+        rfc822,
+        '',
+        'Content-Type: application/zip',
+        '',
+        'PK',
+      ]) {
+        body.parse_more(`${line}\n`)
+      }
+      body.parse_end()
+      body.force_end()
+      stream.on('data', (d) => (data += d))
+      stream.on('end', () => (data += '|end'))
+      stream.resume()
+      assert.equal(data, 'PK\n|end')
+    })
+
+    it('force_end ends a paused attachment of a contained message', () => {
+      let ends = 0
+      const body = new Body()
+      body.on('attachment_start', (ct, name, part, stream) => {
+        stream.on('end', () => ends++)
+        stream.pause()
+      })
+      body.state = 'headers'
+      const lines = forward([rfc822], message.slice(0, -1)).slice(0, -1)
+      for (const line of lines) body.parse_more(`${line}\n`)
+      body.force_end()
+      assert.equal(ends, 1)
+    })
+  })
+
   describe('attachments', () => {
     const attachmentNames = (contentTypes, boundary, partHeaders) => {
       const body = new Body()

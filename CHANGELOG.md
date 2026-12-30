@@ -4,6 +4,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- feat(body): parse the messages in message/rfc822
+- feat(body): cap nested messages; emit too_deep
+- fix(attachment): resume when no stream is paused
+
 ### [2.1.0] - 2026-12-20
 
 - change(body): one parser for MIME fields
