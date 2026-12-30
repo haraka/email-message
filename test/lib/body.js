@@ -807,6 +807,96 @@ describe('body', () => {
       assert.deepEqual(files, {})
     })
 
+    for (const from of ['From : a@example.com', 'From: a@example.com']) {
+      it(`keeps a first header written as ${from}`, () => {
+        const { body } = run([rfc822, '', from, ' (x)', 'Subject: s', '', 'hi'])
+        const { header } = body.children[0]
+        assert.equal(header.get('from').trim(), 'a@example.com\n (x)')
+        assert.equal(header.get('subject').trim(), 's')
+      })
+    }
+
+    it('keeps the connection paused until each of its attachments resumes', () => {
+      const calls = []
+      const connection = {
+        pause: () => calls.push('pause'),
+        resume: () => calls.push('resume'),
+      }
+      const streams = []
+      const body = new Body()
+      body.on('attachment_start', (ct, name, part, stream) => {
+        stream.connection = connection
+        stream.pause()
+        streams.push(stream)
+      })
+      body.state = 'headers'
+      const lines = forward(
+        [`${rfc822}; name=fwd.eml`, 'Content-Disposition: attachment'],
+        message,
+      )
+      for (const line of lines) body.parse_more(`${line}\n`)
+      body.parse_end()
+      assert.deepEqual(calls, ['pause', 'pause'])
+      streams[1].resume()
+      assert.deepEqual(calls, ['pause', 'pause'])
+      streams[0].resume()
+      assert.deepEqual(calls, ['pause', 'pause', 'resume'])
+    })
+
+    for (const disposition of ['inline', 'attachment; filename=fwd.eml']) {
+      it(`force_end passes on the end of an encoded message, ${disposition}`, () => {
+        const files = {}
+        const body = new Body()
+        body.on('attachment_start', (ct, name, part, stream) => {
+          files[name] = ''
+          stream.on('data', (d) => (files[name] += d))
+          stream.on('end', () => (files[name] += '|end'))
+        })
+        body.state = 'headers'
+        const inner =
+          'Content-Type: application/x; name=evil.exe\n\nMZ-payloads'
+        const encoded = Buffer.from(inner).toString('base64').replace(/=+$/, '')
+        assert.notEqual(encoded.length % 4, 0)
+        for (const line of [
+          rfc822,
+          cte('base64'),
+          `Content-Disposition: ${disposition}`,
+          '',
+          encoded,
+        ]) {
+          body.parse_more(`${line}\n`)
+        }
+        body.force_end()
+        assert.equal(files['evil.exe'], 'MZ-payloads|end')
+      })
+    }
+
+    it('force_end after parse_end leaves a paused attachment for its consumer', () => {
+      let stream
+      let data = ''
+      const body = new Body()
+      body.on('attachment_start', (ct, name, part, s) => {
+        stream = s
+        s.pause()
+      })
+      body.state = 'headers'
+      for (const line of [
+        rfc822,
+        '',
+        'Content-Type: application/zip',
+        '',
+        'PK',
+      ]) {
+        body.parse_more(`${line}\n`)
+      }
+      body.parse_end()
+      body.force_end()
+      stream.on('data', (d) => (data += d))
+      stream.on('end', () => (data += '|end'))
+      stream.resume()
+      assert.equal(data, 'PK\n|end')
+    })
+
     it('force_end ends a paused attachment of a contained message', () => {
       let ends = 0
       const body = new Body()
