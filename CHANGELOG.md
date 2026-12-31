@@ -6,7 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - feat(body): parse the messages in message/rfc822
 - feat(body): cap nested messages; emit too_deep
+- feat(body): emit boundary_not_found
+- feat(body): cap headers; emit too_many_headers
 - fix(attachment): resume when no stream is paused
+- fix(attachment): ignore pause() after an abort
+- fix(body): bound the memory cost of short lines
+- fix(body): look for boundaries only in -- lines
+- fix(body): a banner no longer hides a boundary
+- fix(body): encode a banner in an empty part
+- fix(body): keep 8-bit in quoted-printable text
+- fix(body): digest parts default to message/rfc822
+- fix(body): no-op filters leave text as received
+- fix(body): encode banner markup in UTF-16 text
+- fix(body): banners only in text/plain and html
+- fix(body): no banners in signed mail
+- fix: charset=hex or base64 no longer hides text
+- fix: escape header values in log messages
+- fix(attachment): emit end once
+- fix(header): keep a space that ends a Q word
+- fix(header): decode raw 8-bit text in Q words
+- fix(header): fold long non-ASCII values in add()
+- fix(header): read the charset once per change
 
 ### [2.1.0] - 2026-12-20
 

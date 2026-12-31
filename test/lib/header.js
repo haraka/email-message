@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import Header, { contentTypeCharset } from '../../lib/header.js'
+import logger from '../../lib/logger.js'
 
 const rawLines = [
   'Return-Path: <helpme@gmail.com>',
@@ -31,6 +32,64 @@ const makeHeader = () => {
 }
 
 describe('header', () => {
+  describe('encoded words', () => {
+    const decoded = (value) => {
+      const h = new Header()
+      h.parse([`Subject: ${value}\n`])
+      return h.get_decoded('subject').trimEnd()
+    }
+
+    for (const [value, expected] of [
+      ['=?utf-8?Q?Hello_?= =?utf-8?Q?World?=', 'Hello World'],
+      ['=?utf-8?Q?café_中?=', 'café 中'],
+      ['=?iso-8859-1?Q?café_=E9?=', 'café é'],
+      ['=?hex?Q?spam?=', 'spam'],
+      ['=?base64?B?c3BhbQ==?=', 'spam'],
+    ]) {
+      it(`decodes ${value}`, () => assert.equal(decoded(value), expected))
+    }
+
+    for (const value of ['日本語'.repeat(60), 'é a '.repeat(80).trim()]) {
+      it(`add() folds a long value: ${value.slice(0, 9)}`, () => {
+        const h = new Header()
+        h.add('Subject', value)
+        const lines = h.lines()[0].trimEnd().split('\r\n')
+        assert.ok(lines.length > 1)
+        for (const line of lines) assert.ok(line.length <= 90, line)
+        assert.equal(h.get_decoded('subject'), value)
+        const received = new Header()
+        received.parse(h.lines())
+        assert.equal(received.get_decoded('subject').trimEnd(), value)
+      })
+    }
+
+    it('reads the charset once for many raw 8-bit values, until it changes', () => {
+      const h = new Header()
+      const raw = 'Subject: \xe9\n'
+      h.parse(['Content-Type: text/plain; charset=iso-8859-2\n', raw, raw, raw])
+      let reads = 0
+      const get_all = h.get_all
+      h.get_all = (key) => {
+        if (key === 'content-type') reads++
+        return get_all.call(h, key)
+      }
+      assert.equal(h.get_decoded('subject'), 'é\né\né')
+      assert.equal(reads, 1)
+      h.remove('content-type')
+      h.add('Content-Type', 'text/plain; charset=koi8-r')
+      assert.equal(h.get_decoded('subject').split('\n')[0], 'И')
+      assert.equal(reads, 2)
+    })
+
+    it('logs a malformed header on one line', (t) => {
+      const logged = []
+      t.mock.method(logger, 'lognotice', (msg) => logged.push(msg))
+      new Header().parse(['bad \x1b[31m\n', ' [CRIT] forged\n'])
+      assert.equal(logged.length, 1)
+      assert.doesNotMatch(logged[0], /[\n\x1b]/) // eslint-disable-line no-control-regex
+    })
+  })
+
   describe('add_headers', () => {
     it('add_basic', () => {
       const h = makeHeader()

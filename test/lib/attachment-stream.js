@@ -193,6 +193,56 @@ describe('AttachmentStream', () => {
       s.emit_data(Buffer.from('too long'))
       s.emit_end(true)
     }
+    for (const [name, prepare] of [
+      ['without a connection', (s) => (s.connection = null)],
+      ['that has ended', (s) => s.emit_end()],
+    ]) {
+      it(`a paused stream ${name} does not keep the connection paused`, () => {
+        const pausedStreams = new Set()
+        const calls = []
+        const connection = {
+          pause: () => calls.push('pause'),
+          resume: () => calls.push('resume'),
+        }
+        const [other, s] = [1, 2].map(() => {
+          const stream = new AttachmentStream(new Header(), { pausedStreams })
+          stream.connection = connection
+          return stream
+        })
+        prepare(other)
+        other.pause()
+        s.pause()
+        s.resume()
+        assert.equal(calls.at(-1), 'resume')
+      })
+    }
+
+    it('emits end once when a listener resumes it during a forced end', () => {
+      const s = new AttachmentStream(new Header())
+      let ends = 0
+      s.on('data', () => s.resume())
+      s.on('end', () => ends++)
+      s.pause()
+      s.emit_data(Buffer.from('a'))
+      s.emit_data(Buffer.from('b'))
+      s.emit_end()
+      s.emit_end(true)
+      assert.equal(ends, 1)
+    })
+
+    it('pausing after an abort leaves the connection running', () => {
+      const s = new AttachmentStream(new Header(), { maxPauseBuffered: 4 })
+      let paused = false
+      s.connection = {
+        pause: () => (paused = true),
+        resume: () => (paused = false),
+      }
+      overflow(s)
+      assert.equal(paused, false)
+      s.pause()
+      assert.equal(paused, false)
+    })
+
     const settle = () => new Promise((resolve) => setImmediate(resolve))
     const watched = (dest, events, withErrorListener) => {
       dest.on('finish', () => events.push('finish'))
