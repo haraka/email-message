@@ -245,8 +245,16 @@ describe('header', () => {
       ['Jösé @ Müller (Sales) <a@x.com>', 'Jösé @ Müller (Sales) <a@x.com>', 1],
       ['山田太郎\u3000<a@x.com>', '山田太郎\u3000<a@x.com>', 1],
       ['Mary\u00a0<a@x.com>', 'Mary\u00a0<a@x.com>', 1],
-      ['"é <x@y.com>, B" <a@x.com>', '"é <x@y.com>, B" <a@x.com>'],
+      ['"é <x@y.com>, B" <a@x.com>', 'é <x@y.com>, B <a@x.com>', 1],
       ['Jösé <a@x.com>,Jürgen <b@y.com>', 'Jösé <a@x.com>,Jürgen <b@y.com>', 2],
+      [
+        'Dr. Jörg <a@x.com>, J. Bo <b@y.com>',
+        'Dr. Jörg <a@x.com>, J. Bo <b@y.com>',
+        2,
+      ],
+      ['b@y.com, Müller, Jörg <a@x.com>', 'b@y.com, Müller, Jörg <a@x.com>'],
+      ['b@y.com (Jösé)', 'b@y.com (Jösé)', 1],
+      ['Jösé [HR] <a@x.com>, é <b@y.com>', 'Jösé [HR] <a@x.com>, é <b@y.com>'],
       ['é <a@x.com> ; ü <b@y.com>', 'é <a@x.com> ; ü <b@y.com>', 1],
     ]) {
       it(`encodes ${JSON.stringify(value)}`, () => {
@@ -262,7 +270,39 @@ describe('header', () => {
       const h = new Header()
       h.add('Cc', 'é <jösé@x.com>')
       assert.equal(h.get('cc'), '=?UTF-8?Q?=C3=A9?= <jösé@x.com>')
+      h.add('Bcc', 'jösé@x.com')
+      assert.equal(h.get('bcc'), 'jösé@x.com')
     })
+
+    it('leaves an encoded name unquoted', () => {
+      const h = new Header()
+      h.add('To', '=?UTF-8?Q?J._M=C3=BC?= <a@x.com>, b@y.com (é)')
+      assert.doesNotMatch(h.get('to'), /"/)
+      assert.equal(h.get_decoded('to'), 'J. Mü <a@x.com>, b@y.com (é)')
+    })
+
+    it('keeps the folds of a group', () => {
+      const h = new Header()
+      const members = Array.from({ length: 60 }, (_, i) => `m${i}@example.com`)
+      h.add('To', `Jösé: ${members.join(',\r\n ')};`)
+      assert.equal(h.get('to').split('\r\n').length, 60)
+      assert.equal(h.get_addresses('to')[0].addresses.length, 60)
+    })
+
+    for (const name of [
+      '"é <x@y.com>, ü"',
+      '"é\\" <x@y.com>, \\"ü"',
+      '(é <x@y.com>, ü)',
+    ]) {
+      for (const address of ['<a@x.com>', '<a@x.com.>']) {
+        it(`takes no address from ${name} before ${address}`, () => {
+          const h = new Header()
+          h.add('From', `${name} ${address}`)
+          assert.doesNotMatch(h.get('from'), /x@y\.com/)
+          assert.match(h.get('from'), /a@x\.com/)
+        })
+      }
+    }
   })
 
   describe('continuations', () => {

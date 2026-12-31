@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix(header): add() parses address headers
+
 ### [2.2.0] - 2026-12-31
 
 - feat(body): parse the messages in message/rfc822
