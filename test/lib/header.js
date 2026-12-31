@@ -80,6 +80,22 @@ describe('header', () => {
       assert.equal(decoded('=?utf-16?B?//4tTodl?='), '中文')
     })
 
+    it('raw text in one UTF-16 word does not change how others are read', () => {
+      const real = Buffer.from('viagra 中文', 'utf16le').toString('base64')
+      for (const [value, expected] of [
+        [
+          `=?utf-16le?Q?a_Привет_b?= =?utf-16le?B?${real}?=`,
+          'a Привет bviagra 中文',
+        ],
+        [
+          `=?utf-16le?B?${real}?= =?utf-16le?Q?a_Привет?=`,
+          'viagra 中文a Привет',
+        ],
+      ]) {
+        assert.equal(decoded(value), expected)
+      }
+    })
+
     it('reads a short word by its UTF-16 label', () => {
       assert.equal(decoded('=?utf-16le?B?YE99WQ==?='), '你好')
     })
