@@ -272,6 +272,12 @@ describe('header', () => {
       assert.equal(h.get('bcc'), 'jösé@x.com')
     })
 
+    it('takes no address from a quoted name in an invalid list', () => {
+      const h = new Header()
+      h.add('From', '"é <x@y.com>, ü" <a@x.com.>')
+      assert.match(h.get('from'), /^=\?[^<>]*\?= <a@x\.com\.>$/)
+    })
+
     it('keeps every address of an invalid list', () => {
       const h = new Header()
       h.add('To', 'Jösé [HR] <a@x.com>, é <b@y.com>')
