@@ -78,7 +78,6 @@ describe('header', () => {
       assert.equal(decoded('=?utf-16be?B?AGEAYg==?='), 'ab')
       assert.equal(decoded('=?utf-16?B?/v9OLWWH?='), '中文')
       assert.equal(decoded('=?utf-16?B?//4tTodl?='), '中文')
-      assert.equal(decoded('=?utf-16?B?AGEAYg==?='), 'ab')
     })
 
     it('a UTF-16 Content-Type does not apply to other headers', () => {
@@ -201,6 +200,15 @@ describe('header', () => {
       })
     }
 
+    for (const junk of ['\\"', '\\(', '(', '"(', '<']) {
+      it(`add() is linear for unclosed ${junk}`, () => {
+        const value = `é"${junk.repeat(200000)}`
+        const start = performance.now()
+        new Header().add('To', value)
+        assert.ok(performance.now() - start < 5000)
+      })
+    }
+
     it('encodes comments and group names, not addresses', () => {
       const add = (value) => {
         const h = new Header()
@@ -212,6 +220,10 @@ describe('header', () => {
         'a@x.com (=?UTF-8?Q?J=C3=B6s=C3=A9?=), b@y.com',
       )
       assert.equal(add('<a@x.com> (é)'), '<a@x.com> (=?UTF-8?Q?=C3=A9?=)')
+      assert.equal(
+        add('é (é (a) \\)) <a@x.com>'),
+        '=?UTF-8?Q?=C3=A9?= (=?UTF-8?Q?=C3=A9_=28a=29_=5C=29?=) <a@x.com>',
+      )
       assert.equal(add('Té: a@x.com;'), '=?UTF-8?Q?T=C3=A9?=: a@x.com;')
       assert.equal(add('é <jösé@x.com>'), '=?UTF-8?Q?=C3=A9?= <jösé@x.com>')
     })

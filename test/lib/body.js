@@ -368,15 +368,19 @@ describe('body', () => {
       assert.ok(out.subarray(-html.length).equals(html))
     })
 
+    it('reads UTF-16 in the byte order of its mark, or little-endian', () => {
+      const text = `http://a.com/ ${'\u4e00'.repeat(50)}\n`
+      const littleEndian = Buffer.from(text, 'utf16le')
+      const bigEndian = Buffer.from(`\ufeff${text}`, 'utf16le').swap16()
+      for (const bytes of [littleEndian, bigEndian]) {
+        assert.equal(parse_utf16(bytes).body.bodytext, text)
+      }
+    })
+
     it('reads real UTF-16 by its label', () => {
       for (const html of ['<p>中文</p>\n', '\ufeff中文中文']) {
         const { body } = parse_utf16(Buffer.from(html, 'utf16le'))
         assert.equal(body.bodytext, html.replace('\ufeff', ''))
-        const bigEndian = Buffer.from(html, 'utf16le').swap16()
-        assert.equal(
-          parse_utf16(bigEndian).body.bodytext,
-          html.replace('\ufeff', ''),
-        )
       }
     })
 
@@ -1624,6 +1628,47 @@ describe('body', () => {
           assert.equal(body.bodytext.trim(), 'http://a.com')
         }
       })
+
+      for (const [encoding, content] of [
+        ['7bit', 'hello'],
+        ['base64', 'aGVsbG8='],
+        ['7bit', ''],
+      ]) {
+        it(`filters shown text that it announces: ${encoding} ${content}`, () => {
+          for (const end of ['parse_end', 'force_end']) {
+            const body = new Body()
+            const data = []
+            let ended = 0
+            body.set_banner(['BANNER', 'BANNER'])
+            body.on('attachment_start', (ct, name, part, stream) => {
+              stream.on('data', (chunk) => data.push(chunk))
+              stream.on('end', () => ended++)
+            })
+            body.state = 'headers'
+            for (const line of [
+              'Content-Type: text/plain',
+              'Content-Disposition: foo; filename=x.txt',
+              `Content-Transfer-Encoding: ${encoding}`,
+              '',
+              ...(content ? [content] : []),
+            ]) {
+              body.parse_more(`${line}\n`)
+            }
+            if (end === 'force_end') body.force_end()
+            const out = body.parse_end().toString()
+            assert.equal(ended, 1)
+            assert.equal(
+              Buffer.concat(data).toString().trim(),
+              content && 'hello',
+            )
+            if (end === 'force_end') continue
+            if (content) assert.match(body.bodytext, /BANNER/)
+            const sent =
+              encoding === 'base64' ? Buffer.from(out, 'base64') : out
+            assert.match(sent.toString(), /BANNER/)
+          }
+        })
+      }
 
       it('an empty attachment is announced, and ends', () => {
         const names = []
