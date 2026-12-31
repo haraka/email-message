@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(header): decode raw 8-bit text in Q words
 - fix(header): fold long non-ASCII values in add()
 - fix(header): read the charset once per change
+- deps: bump versions
 
 ### [2.1.0] - 2026-12-20
 

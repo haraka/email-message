@@ -51,15 +51,15 @@
   "homepage": "https://github.com/haraka/email-message#readme",
   "devDependencies": {
     "@haraka/eslint-config": "^3.0.1",
-    "@types/node": "^26.6.11",
-    "typescript": "^7.0.2"
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
   },
   "dependencies": {
-    "@haraka/config": "^2.0.1",
+    "@haraka/config": "^2.2.1",
     "@haraka/email-address": "^3.1.7",
-    "@haraka/message-stream": "^3.0.1",
-    "iconv-lite": "^0.7.3",
-    "libmime": "^5.6.5",
+    "@haraka/message-stream": "^3.0.2",
+    "iconv-lite": "^1.1.0",
+    "libmime": "^5.6.6",
     "libqp": "^3.0.2"
   },
   "prettier": {
