@@ -201,7 +201,7 @@ describe('header', () => {
         ['Jösé', 'Jürgen'],
         ['a@x.com', 'b@y.com'],
       ],
-      ['"Müller, \\"Jörg\\"" <a@x.com>', ['"Müller, \\"Jörg\\""'], ['a@x.com']],
+      ['"Müller, \\"Jörg\\"" <a@x.com>', ['Müller, "Jörg"'], ['a@x.com']],
       [
         'Mary Müller <a@x.com>, b@y.com',
         ['Mary Müller', ''],
@@ -239,14 +239,20 @@ describe('header', () => {
     }
 
     for (const [value, decoded, count] of [
-      ['=?UTF-8?Q?J=C3=B6s?= Müller <a@x.com>', 'JösMüller <a@x.com>', 1],
+      ['=?UTF-8?Q?J=C3=B6s?= Müller <a@x.com>', 'Jös Müller <a@x.com>', 1],
       ['Müller, Jörg <a@x.com>', 'Müller, Jörg <a@x.com>', 1],
       ['Jösé "Joe <a@x.com>', 'Jösé "Joe <a@x.com>'],
-      ['Jösé @ Müller (Sales) <a@x.com>', 'Jösé @ Müller (Sales) <a@x.com>', 1],
-      ['山田太郎\u3000<a@x.com>', '山田太郎\u3000<a@x.com>', 1],
-      ['Mary\u00a0<a@x.com>', 'Mary\u00a0<a@x.com>', 1],
-      ['"é <x@y.com>, B" <a@x.com>', '"é <x@y.com>, B" <a@x.com>'],
-      ['Jösé <a@x.com>,Jürgen <b@y.com>', 'Jösé <a@x.com>,Jürgen <b@y.com>', 2],
+      ['Jösé @ Müller (Sales) <a@x.com>', 'Jösé @ Müller <a@x.com> (Sales)', 1],
+      ['山田太郎\u3000<a@x.com>', '山田太郎\u3000 <a@x.com>', 1],
+      ['Mary\u00a0<a@x.com>', 'Mary\u00a0 <a@x.com>', 1],
+      ['"é <x@y.com>, B" <a@x.com>', 'é <x@y.com>, B <a@x.com>', 1],
+      [
+        'Jösé <a@x.com>,Jürgen <b@y.com>',
+        'Jösé <a@x.com>, Jürgen <b@y.com>',
+        2,
+      ],
+      ['b@y.com (Jösé)', 'b@y.com (Jösé)', 1],
+      ['Jösé [HR] <a@x.com>, é <b@y.com>', 'Jösé [HR] <a@x.com>, é <b@y.com>'],
       ['é <a@x.com> ; ü <b@y.com>', 'é <a@x.com> ; ü <b@y.com>', 1],
     ]) {
       it(`encodes ${JSON.stringify(value)}`, () => {
@@ -262,6 +268,14 @@ describe('header', () => {
       const h = new Header()
       h.add('Cc', 'é <jösé@x.com>')
       assert.equal(h.get('cc'), '=?UTF-8?Q?=C3=A9?= <jösé@x.com>')
+      h.add('Bcc', 'jösé@x.com')
+      assert.equal(h.get('bcc'), 'jösé@x.com')
+    })
+
+    it('keeps every address of an invalid list', () => {
+      const h = new Header()
+      h.add('To', 'Jösé [HR] <a@x.com>, é <b@y.com>')
+      assert.match(h.get('to'), /<a@x\.com>, .* <b@y\.com>$/)
     })
   })
 
