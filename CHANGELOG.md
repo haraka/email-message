@@ -29,6 +29,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(header): decode raw 8-bit text in Q words
 - fix(header): fold long non-ASCII values in add()
 - fix(header): read the charset once per change
+- fix(attachment): announce empty attachments
+- fix(body): announce unknown dispositions
+- fix(body): put the HTML banner at the end
+- fix: read 8-bit text labelled UTF-16
+- fix: honor the byte order of UTF-16 text
+- fix(header): bare CRs no longer exhaust memory
+- fix(header): add() encodes names, not addresses
 - deps: bump versions
 
 ### [2.1.0] - 2026-12-20

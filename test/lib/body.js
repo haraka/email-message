@@ -312,6 +312,74 @@ describe('body', () => {
       })
     }
 
+    for (const charset of ['utf-8', 'utf-16le']) {
+      for (const [html, expected] of [
+        ['<body>x</body></html>\r\n', '<body>x<P>B</P></body></html>\r\n'],
+        ['x</BODY >\n</HTML>', 'x<P>B</P></BODY >\n</HTML>'],
+        [
+          '<script>"</body>"</script>x</body></html>',
+          '<script>"</body>"</script>x<P>B</P></body></html>',
+        ],
+        ['<!--</body>-->x', '<!--</body>-->x<P>B</P>'],
+        ['x</body></html><p>y</p>', 'x</body></html><p>y</p><P>B</P>'],
+      ]) {
+        it(`puts the banner at the end of ${charset} ${JSON.stringify(html)}`, () => {
+          const body = new Body()
+          body.set_banner(['T', 'B'])
+          const encoding = charset === 'utf-8' ? 'utf8' : 'utf16le'
+          const out = body.filters[0](
+            'text/html',
+            charset,
+            Buffer.from(html, encoding),
+          )
+          assert.equal(out.toString(encoding), expected)
+        })
+      }
+    }
+
+    const parse_utf16 = (text, setup) => {
+      const body = new Body()
+      setup?.(body)
+      body.state = 'headers'
+      const out = ['Content-Type: text/html; charset=utf-16\n', '\n', text].map(
+        (line) => body.parse_more(Buffer.from(line)),
+      )
+      out.push(body.parse_end())
+      return { body, out: Buffer.concat(out.map((o) => Buffer.from(o))) }
+    }
+    const set_banner = (body) => body.set_banner(['T', 'B'])
+
+    for (const html of ['http://a.com\n', 'http://a.com café\n']) {
+      it(`reads UTF-8 labelled UTF-16: ${JSON.stringify(html)}`, () => {
+        assert.equal(parse_utf16(html).body.bodytext, html)
+        const { out } = parse_utf16(html, set_banner)
+        assert.ok(out.toString().endsWith(`${html.trim()}<P>B</P>\n`))
+      })
+    }
+
+    it('one odd byte does not hide ASCII labelled UTF-16', () => {
+      const html = Buffer.from('http://evil.example/ \xff\x01\n', 'latin1')
+      assert.match(parse_utf16(html).body.bodytext, /^http:\/\/evil\.example\//)
+    })
+
+    it('leaves 8-bit text that is labelled UTF-16 as received', () => {
+      const html = Buffer.from('\xe9\xe8\xea\xeb\xe9\n', 'latin1')
+      const { out } = parse_utf16(html, set_banner)
+      assert.ok(out.subarray(-html.length).equals(html))
+    })
+
+    it('reads real UTF-16 by its label', () => {
+      for (const html of ['<p>中文</p>\n', '\ufeff中文中文']) {
+        const { body } = parse_utf16(Buffer.from(html, 'utf16le'))
+        assert.equal(body.bodytext, html.replace('\ufeff', ''))
+        const bigEndian = Buffer.from(html, 'utf16le').swap16()
+        assert.equal(
+          parse_utf16(bigEndian).body.bodytext,
+          html.replace('\ufeff', ''),
+        )
+      }
+    })
+
     it('insert_banner: html insertion', () => {
       const body = new Body()
       body.header.add('Content-Type', 'text/html')
@@ -1542,14 +1610,52 @@ describe('body', () => {
         assert.ok(defects.includes('ambiguous_params(content-type)'))
       })
 
-      it('a disposition type is compared whole, not by prefix', () => {
-        const { types } = parse([
-          'Content-Type: text/plain',
-          'Content-Disposition: attachmentish',
-          '',
-          'hi',
-        ])
-        assert.deepEqual(types, [])
+      // RFC 2183 §2.8
+      it('an unknown disposition is an attachment, with its text', () => {
+        for (const encoding of ['7bit', 'base64']) {
+          const { body, types } = parse([
+            'Content-Type: text/plain',
+            'Content-Disposition: inlineish',
+            `Content-Transfer-Encoding: ${encoding}`,
+            '',
+            encoding === 'base64' ? 'aHR0cDovL2EuY29t' : 'http://a.com',
+          ])
+          assert.deepEqual(types, ['text/plain'])
+          assert.equal(body.bodytext.trim(), 'http://a.com')
+        }
+      })
+
+      it('an empty attachment is announced, and ends', () => {
+        const names = []
+        let ended = 0
+        parse(
+          [
+            'Content-Type: multipart/mixed; boundary=b',
+            '',
+            '--b',
+            'Content-Type: application/x-exe; name=e.exe',
+            '',
+            '--b',
+            'Content-Type: text/plain',
+            '',
+            '--b--',
+          ],
+          (b) =>
+            b.on('attachment_start', (ct, name, part, stream) => {
+              names.push(name)
+              stream.on('end', () => ended++)
+            }),
+        )
+        assert.deepEqual(names, ['e.exe'])
+        assert.equal(ended, 1)
+      })
+
+      it('escapes the Content-Type that it logs', (t) => {
+        const logged = []
+        t.mock.method(logger, 'logwarn', (msg) => logged.push(msg))
+        parse(['Content-Type: multipart/mixed; x="\x1b[31m"', '', 'x'])
+        assert.equal(logged.length, 1)
+        assert.ok(!logged[0].includes('\x1b'))
       })
 
       it('runs filters once per part, not per epilogue line', () => {
