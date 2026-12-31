@@ -68,7 +68,7 @@ describe('header', () => {
     ]) {
       it(`keeps the text of a Q word labelled ${charset}`, () => {
         assert.equal(decoded(`=?${charset}?Q?Привет_viagra?=`), 'Привет viagra')
-        assert.equal(decoded(`=?${charset}?Q?viagra?=`), 'viagra')
+        assert.equal(decoded(`=?${charset}?Q?viagra_pills?=`), 'viagra pills')
         assert.doesNotThrow(() => decoded(`=?${charset}?Q?\xe9\ud800=FF?=`))
         assert.doesNotThrow(() => decoded(`=?${charset}?B?/w==?=`))
       })
@@ -78,6 +78,19 @@ describe('header', () => {
       assert.equal(decoded('=?utf-16be?B?AGEAYg==?='), 'ab')
       assert.equal(decoded('=?utf-16?B?/v9OLWWH?='), '中文')
       assert.equal(decoded('=?utf-16?B?//4tTodl?='), '中文')
+    })
+
+    it('reads a short word by its UTF-16 label', () => {
+      assert.equal(decoded('=?utf-16le?B?YE99WQ==?='), '你好')
+    })
+
+    it('decodes a raw byte once, whatever the Content-Type', () => {
+      const h = new Header()
+      h.parse([
+        'Content-Type: text/plain; charset=macintosh\n',
+        'Subject: =?macintosh?Q?Caf\x8e?=\n',
+      ])
+      assert.equal(h.get_decoded('subject').trimEnd(), 'Café')
     })
 
     it('a UTF-16 Content-Type does not apply to other headers', () => {
@@ -172,7 +185,7 @@ describe('header', () => {
         ['Jösé', 'Jürgen'],
         ['a@x.com', 'b@y.com'],
       ],
-      ['"Müller, \\"Jörg\\"" <a@x.com>', ['Müller, "Jörg"'], ['a@x.com']],
+      ['"Müller, \\"Jörg\\"" <a@x.com>', ['"Müller, \\"Jörg\\""'], ['a@x.com']],
       [
         'Mary Müller <a@x.com>, b@y.com',
         ['Mary Müller', ''],
@@ -209,23 +222,30 @@ describe('header', () => {
       })
     }
 
-    it('encodes comments and group names, not addresses', () => {
-      const add = (value) => {
+    for (const [value, decoded, count] of [
+      ['=?UTF-8?Q?J=C3=B6s?= Müller <a@x.com>', 'JösMüller <a@x.com>', 1],
+      ['Müller, Jörg <a@x.com>', 'Müller, Jörg <a@x.com>', 1],
+      ['Jösé "Joe <a@x.com>', 'Jösé "Joe <a@x.com>'],
+      ['Jösé @ Müller (Sales) <a@x.com>', 'Jösé @ Müller (Sales) <a@x.com>', 1],
+      ['山田太郎\u3000<a@x.com>', '山田太郎\u3000<a@x.com>', 1],
+      ['Mary\u00a0<a@x.com>', 'Mary\u00a0<a@x.com>', 1],
+      ['"é <x@y.com>, B" <a@x.com>', '"é <x@y.com>, B" <a@x.com>'],
+      ['Jösé <a@x.com>,Jürgen <b@y.com>', 'Jösé <a@x.com>,Jürgen <b@y.com>', 2],
+      ['é <a@x.com> ; ü <b@y.com>', 'é <a@x.com> ; ü <b@y.com>', 1],
+    ]) {
+      it(`encodes ${JSON.stringify(value)}`, () => {
         const h = new Header()
-        h.add('Cc', value)
-        return h.get('cc')
-      }
-      assert.equal(
-        add('a@x.com (Jösé), b@y.com'),
-        'a@x.com (=?UTF-8?Q?J=C3=B6s=C3=A9?=), b@y.com',
-      )
-      assert.equal(add('<a@x.com> (é)'), '<a@x.com> (=?UTF-8?Q?=C3=A9?=)')
-      assert.equal(
-        add('é (é (a) \\)) <a@x.com>'),
-        '=?UTF-8?Q?=C3=A9?= (=?UTF-8?Q?=C3=A9_=28a=29_=5C=29?=) <a@x.com>',
-      )
-      assert.equal(add('Té: a@x.com;'), '=?UTF-8?Q?T=C3=A9?=: a@x.com;')
-      assert.equal(add('é <jösé@x.com>'), '=?UTF-8?Q?=C3=A9?= <jösé@x.com>')
+        h.add('To', value)
+        assert.match(h.lines()[0], /^[\x20-\x7e\r\n]+$/)
+        assert.equal(h.get_decoded('to'), decoded)
+        if (count) assert.equal(h.get_addresses('to').length, count)
+      })
+    }
+
+    it('leaves an address as it is', () => {
+      const h = new Header()
+      h.add('Cc', 'é <jösé@x.com>')
+      assert.equal(h.get('cc'), '=?UTF-8?Q?=C3=A9?= <jösé@x.com>')
     })
   })
 

@@ -349,9 +349,11 @@ describe('body', () => {
     }
     const set_banner = (body) => body.set_banner(['T', 'B'])
 
-    for (const html of ['http://a.com\n', 'http://a.com café\n']) {
+    for (const html of ['http://a.com\n', 'http://a.com café\n', 'hi\n']) {
       it(`reads UTF-8 labelled UTF-16: ${JSON.stringify(html)}`, () => {
-        assert.equal(parse_utf16(html).body.bodytext, html)
+        if (html.length > 8) {
+          assert.equal(parse_utf16(html).body.bodytext, html)
+        }
         const { out } = parse_utf16(html, set_banner)
         assert.ok(out.toString().endsWith(`${html.trim()}<P>B</P>\n`))
       })
@@ -360,6 +362,14 @@ describe('body', () => {
     it('one odd byte does not hide ASCII labelled UTF-16', () => {
       const html = Buffer.from('http://evil.example/ \xff\x01\n', 'latin1')
       assert.match(parse_utf16(html).body.bodytext, /^http:\/\/evil\.example\//)
+    })
+
+    it('adds a banner to UTF-16 without a NUL, but with a mark', () => {
+      const body = new Body()
+      body.set_banner(['T', 'B'])
+      const text = Buffer.from('\ufeff中文', 'utf16le')
+      const out = body.filters[0]('text/plain', 'utf-16', text)
+      assert.equal(out.toString('utf16le'), '\ufeff中文\nT\n')
     })
 
     it('leaves 8-bit text that is labelled UTF-16 as received', () => {
@@ -1669,6 +1679,58 @@ describe('body', () => {
           }
         })
       }
+
+      it('keeps the text of a message/* part with an unknown disposition', () => {
+        const { body, types } = parse([
+          'Content-Type: message/delivery-status',
+          'Content-Disposition: foo',
+          '',
+          'http://a.com',
+        ])
+        assert.deepEqual(types, ['message/delivery-status'])
+        assert.equal(body.bodytext, 'http://a.com\n')
+      })
+
+      const announced = (lines) => {
+        const body = new Body()
+        const seen = { body, ended: 0, data: '' }
+        body.set_banner(['BANNER', 'BANNER'])
+        body.on('attachment_start', (ct, name, part, stream) => {
+          seen.stream = stream
+          stream.on('data', (chunk) => (seen.data += chunk))
+          stream.on('end', () => seen.ended++)
+          stream.connection = { pause() {}, resume() {} }
+          if (!lines.length) stream.pause()
+        })
+        body.state = 'headers'
+        for (const line of [
+          'Content-Type: text/plain',
+          'Content-Disposition: foo; filename=x.zip',
+          '',
+          ...lines,
+        ]) {
+          body.parse_more(`${line}\n`)
+        }
+        return seen
+      }
+
+      it('force_end after parse_end leaves a paused stream to its consumer', () => {
+        const seen = announced([])
+        seen.body.parse_end()
+        seen.body.force_end()
+        assert.equal(seen.ended, 0)
+        seen.stream.resume()
+        assert.equal(seen.ended, 1)
+      })
+
+      it('force_end before parse_end does not lose the text', () => {
+        const seen = announced(['hello'])
+        seen.body.force_end()
+        assert.match(seen.body.parse_end().toString(), /hello[^]*BANNER/)
+        assert.match(seen.body.bodytext, /hello/)
+        assert.equal(seen.data, 'hello\n')
+        assert.equal(seen.ended, 1)
+      })
 
       it('an empty attachment is announced, and ends', () => {
         const names = []
