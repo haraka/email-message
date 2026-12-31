@@ -312,6 +312,88 @@ describe('body', () => {
       })
     }
 
+    for (const charset of ['utf-8', 'utf-16le']) {
+      for (const [html, expected] of [
+        ['<body>x</body></html>\r\n', '<body>x<P>B</P></body></html>\r\n'],
+        ['x</BODY >\n</HTML>', 'x<P>B</P></BODY >\n</HTML>'],
+        [
+          '<script>"</body>"</script>x</body></html>',
+          '<script>"</body>"</script>x<P>B</P></body></html>',
+        ],
+        ['<!--</body>-->x', '<!--</body>-->x<P>B</P>'],
+        ['x</body></html><p>y</p>', 'x</body></html><p>y</p><P>B</P>'],
+      ]) {
+        it(`puts the banner at the end of ${charset} ${JSON.stringify(html)}`, () => {
+          const body = new Body()
+          body.set_banner(['T', 'B'])
+          const encoding = charset === 'utf-8' ? 'utf8' : 'utf16le'
+          const out = body.filters[0](
+            'text/html',
+            charset,
+            Buffer.from(html, encoding),
+          )
+          assert.equal(out.toString(encoding), expected)
+        })
+      }
+    }
+
+    const parse_utf16 = (text, setup) => {
+      const body = new Body()
+      setup?.(body)
+      body.state = 'headers'
+      const out = ['Content-Type: text/html; charset=utf-16\n', '\n', text].map(
+        (line) => body.parse_more(Buffer.from(line)),
+      )
+      out.push(body.parse_end())
+      return { body, out: Buffer.concat(out.map((o) => Buffer.from(o))) }
+    }
+    const set_banner = (body) => body.set_banner(['T', 'B'])
+
+    for (const html of ['http://a.com\n', 'http://a.com café\n', 'hi\n']) {
+      it(`reads UTF-8 labelled UTF-16: ${JSON.stringify(html)}`, () => {
+        if (html.length > 8) {
+          assert.equal(parse_utf16(html).body.bodytext, html)
+        }
+        const { out } = parse_utf16(html, set_banner)
+        assert.ok(out.toString().endsWith(`${html.trim()}<P>B</P>\n`))
+      })
+    }
+
+    it('one odd byte does not hide ASCII labelled UTF-16', () => {
+      const html = Buffer.from('http://evil.example/ \xff\x01\n', 'latin1')
+      assert.match(parse_utf16(html).body.bodytext, /^http:\/\/evil\.example\//)
+    })
+
+    it('adds a banner to UTF-16 without a NUL, but with a mark', () => {
+      const body = new Body()
+      body.set_banner(['T', 'B'])
+      const text = Buffer.from('\ufeff中文', 'utf16le')
+      const out = body.filters[0]('text/plain', 'utf-16', text)
+      assert.equal(out.toString('utf16le'), '\ufeff中文\nT\n')
+    })
+
+    it('leaves 8-bit text that is labelled UTF-16 as received', () => {
+      const html = Buffer.from('\xe9\xe8\xea\xeb\xe9\n', 'latin1')
+      const { out } = parse_utf16(html, set_banner)
+      assert.ok(out.subarray(-html.length).equals(html))
+    })
+
+    it('reads UTF-16 in the byte order of its mark, or little-endian', () => {
+      const text = `http://a.com/ ${'\u4e00'.repeat(50)}\n`
+      const littleEndian = Buffer.from(text, 'utf16le')
+      const bigEndian = Buffer.from(`\ufeff${text}`, 'utf16le').swap16()
+      for (const bytes of [littleEndian, bigEndian]) {
+        assert.equal(parse_utf16(bytes).body.bodytext, text)
+      }
+    })
+
+    it('reads real UTF-16 by its label', () => {
+      for (const html of ['<p>中文</p>\n', '\ufeff中文中文']) {
+        const { body } = parse_utf16(Buffer.from(html, 'utf16le'))
+        assert.equal(body.bodytext, html.replace('\ufeff', ''))
+      }
+    })
+
     it('insert_banner: html insertion', () => {
       const body = new Body()
       body.header.add('Content-Type', 'text/html')
@@ -1542,14 +1624,145 @@ describe('body', () => {
         assert.ok(defects.includes('ambiguous_params(content-type)'))
       })
 
-      it('a disposition type is compared whole, not by prefix', () => {
-        const { types } = parse([
-          'Content-Type: text/plain',
-          'Content-Disposition: attachmentish',
+      // RFC 2183 §2.8
+      it('an unknown disposition is an attachment, with its text', () => {
+        for (const encoding of ['7bit', 'base64']) {
+          const { body, types } = parse([
+            'Content-Type: text/plain',
+            'Content-Disposition: inlineish',
+            `Content-Transfer-Encoding: ${encoding}`,
+            '',
+            encoding === 'base64' ? 'aHR0cDovL2EuY29t' : 'http://a.com',
+          ])
+          assert.deepEqual(types, ['text/plain'])
+          assert.equal(body.bodytext.trim(), 'http://a.com')
+        }
+      })
+
+      for (const [encoding, content] of [
+        ['7bit', 'hello'],
+        ['base64', 'aGVsbG8='],
+        ['7bit', ''],
+      ]) {
+        it(`filters shown text that it announces: ${encoding} ${content}`, () => {
+          for (const end of ['parse_end', 'force_end']) {
+            const body = new Body()
+            const data = []
+            let ended = 0
+            body.set_banner(['BANNER', 'BANNER'])
+            body.on('attachment_start', (ct, name, part, stream) => {
+              stream.on('data', (chunk) => data.push(chunk))
+              stream.on('end', () => ended++)
+            })
+            body.state = 'headers'
+            for (const line of [
+              'Content-Type: text/plain',
+              'Content-Disposition: foo; filename=x.txt',
+              `Content-Transfer-Encoding: ${encoding}`,
+              '',
+              ...(content ? [content] : []),
+            ]) {
+              body.parse_more(`${line}\n`)
+            }
+            if (end === 'force_end') body.force_end()
+            const out = body.parse_end().toString()
+            assert.equal(ended, 1)
+            assert.equal(
+              Buffer.concat(data).toString().trim(),
+              content && 'hello',
+            )
+            if (end === 'force_end') continue
+            if (content) assert.match(body.bodytext, /BANNER/)
+            const sent =
+              encoding === 'base64' ? Buffer.from(out, 'base64') : out
+            assert.match(sent.toString(), /BANNER/)
+          }
+        })
+      }
+
+      it('keeps the text of a message/* part with an unknown disposition', () => {
+        const { body, types } = parse([
+          'Content-Type: message/delivery-status',
+          'Content-Disposition: foo',
           '',
-          'hi',
+          'http://a.com',
         ])
-        assert.deepEqual(types, [])
+        assert.deepEqual(types, ['message/delivery-status'])
+        assert.equal(body.bodytext, 'http://a.com\n')
+      })
+
+      const announced = (lines) => {
+        const body = new Body()
+        const seen = { body, ended: 0, data: '' }
+        body.set_banner(['BANNER', 'BANNER'])
+        body.on('attachment_start', (ct, name, part, stream) => {
+          seen.stream = stream
+          stream.on('data', (chunk) => (seen.data += chunk))
+          stream.on('end', () => seen.ended++)
+          stream.connection = { pause() {}, resume() {} }
+          if (!lines.length) stream.pause()
+        })
+        body.state = 'headers'
+        for (const line of [
+          'Content-Type: text/plain',
+          'Content-Disposition: foo; filename=x.zip',
+          '',
+          ...lines,
+        ]) {
+          body.parse_more(`${line}\n`)
+        }
+        return seen
+      }
+
+      it('force_end after parse_end leaves a paused stream to its consumer', () => {
+        const seen = announced([])
+        seen.body.parse_end()
+        seen.body.force_end()
+        assert.equal(seen.ended, 0)
+        seen.stream.resume()
+        assert.equal(seen.ended, 1)
+      })
+
+      it('force_end before parse_end does not lose the text', () => {
+        const seen = announced(['hello'])
+        seen.body.force_end()
+        assert.match(seen.body.parse_end().toString(), /hello[^]*BANNER/)
+        assert.match(seen.body.bodytext, /hello/)
+        assert.equal(seen.data, 'hello\n')
+        assert.equal(seen.ended, 1)
+      })
+
+      it('an empty attachment is announced, and ends', () => {
+        const names = []
+        let ended = 0
+        parse(
+          [
+            'Content-Type: multipart/mixed; boundary=b',
+            '',
+            '--b',
+            'Content-Type: application/x-exe; name=e.exe',
+            '',
+            '--b',
+            'Content-Type: text/plain',
+            '',
+            '--b--',
+          ],
+          (b) =>
+            b.on('attachment_start', (ct, name, part, stream) => {
+              names.push(name)
+              stream.on('end', () => ended++)
+            }),
+        )
+        assert.deepEqual(names, ['e.exe'])
+        assert.equal(ended, 1)
+      })
+
+      it('escapes the Content-Type that it logs', (t) => {
+        const logged = []
+        t.mock.method(logger, 'logwarn', (msg) => logged.push(msg))
+        parse(['Content-Type: multipart/mixed; x="\x1b[31m"', '', 'x'])
+        assert.equal(logged.length, 1)
+        assert.ok(!logged[0].includes('\x1b'))
       })
 
       it('runs filters once per part, not per epilogue line', () => {

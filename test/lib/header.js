@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import Header, { contentTypeCharset } from '../../lib/header.js'
@@ -48,6 +49,71 @@ describe('header', () => {
     ]) {
       it(`decodes ${value}`, () => assert.equal(decoded(value), expected))
     }
+
+    // Haraka reads the lines of a HELO session as latin1
+    for (const [charset, bytes, expected] of [
+      ['gb2312', '\xc4\xe3\xba\xc3', '你好'],
+      ['koi8-r', '\xf0\xd2\xc9', 'При'],
+      ['windows-1252', '\x93a\x94', '“a”'],
+      ['utf-8', '\xc3\xa9', 'é'],
+    ]) {
+      it(`decodes raw ${charset} bytes in a Q word`, () => {
+        assert.equal(decoded(`=?${charset}?Q?${bytes}?=`), expected)
+      })
+    }
+
+    for (const charset of [
+      ...['hex', 'base64', 'binary', 'ascii', 'iso-8859-1', 'gb18030'],
+      ...['ucs2', 'utf-16', 'utf-16be', 'utf-32', 'utf-7', 'x-unknown'],
+    ]) {
+      it(`keeps the text of a Q word labelled ${charset}`, () => {
+        assert.equal(decoded(`=?${charset}?Q?Привет_viagra?=`), 'Привет viagra')
+        assert.equal(decoded(`=?${charset}?Q?viagra_pills?=`), 'viagra pills')
+        assert.doesNotThrow(() => decoded(`=?${charset}?Q?\xe9\ud800=FF?=`))
+        assert.doesNotThrow(() => decoded(`=?${charset}?B?/w==?=`))
+      })
+    }
+
+    it('decodes real UTF-16 words', () => {
+      assert.equal(decoded('=?utf-16be?B?AGEAYg==?='), 'ab')
+      assert.equal(decoded('=?utf-16?B?/v9OLWWH?='), '中文')
+      assert.equal(decoded('=?utf-16?B?//4tTodl?='), '中文')
+    })
+
+    it('raw text in one UTF-16 word does not change how others are read', () => {
+      const real = Buffer.from('viagra 中文', 'utf16le').toString('base64')
+      for (const [value, expected] of [
+        [
+          `=?utf-16le?Q?a_Привет_b?= =?utf-16le?B?${real}?=`,
+          'a Привет bviagra 中文',
+        ],
+        [
+          `=?utf-16le?B?${real}?= =?utf-16le?Q?a_Привет?=`,
+          'viagra 中文a Привет',
+        ],
+      ]) {
+        assert.equal(decoded(value), expected)
+      }
+    })
+
+    it('reads a short word by its UTF-16 label', () => {
+      assert.equal(decoded('=?utf-16le?B?YE99WQ==?='), '你好')
+    })
+
+    it('decodes a raw byte once, whatever the Content-Type', () => {
+      const h = new Header()
+      h.parse([
+        'Content-Type: text/plain; charset=macintosh\n',
+        'Subject: =?macintosh?Q?Caf\x8e?=\n',
+      ])
+      assert.equal(h.get_decoded('subject').trimEnd(), 'Café')
+    })
+
+    it('a UTF-16 Content-Type does not apply to other headers', () => {
+      const h = new Header()
+      h.parse(['Content-Type: text/plain; charset=utf-16\n', 'Subject: Café\n'])
+      assert.equal(h.get_decoded('subject').trimEnd(), 'Café')
+    })
 
     for (const value of ['日本語'.repeat(60), 'é a '.repeat(80).trim()]) {
       it(`add() folds a long value: ${value.slice(0, 9)}`, () => {
@@ -128,11 +194,98 @@ describe('header', () => {
     })
   })
 
+  describe('add address headers', () => {
+    for (const [value, names, addresses] of [
+      [
+        'Jösé <a@x.com>, Jürgen <b@y.com>',
+        ['Jösé', 'Jürgen'],
+        ['a@x.com', 'b@y.com'],
+      ],
+      ['"Müller, \\"Jörg\\"" <a@x.com>', ['"Müller, \\"Jörg\\""'], ['a@x.com']],
+      [
+        'Mary Müller <a@x.com>, b@y.com',
+        ['Mary Müller', ''],
+        ['a@x.com', 'b@y.com'],
+      ],
+      [
+        `${'Jürgen '.repeat(20).trim()} <a@x.com>`,
+        ['Jürgen '.repeat(20).trim()],
+        ['a@x.com'],
+      ],
+    ]) {
+      it(`keeps the addresses of ${value.slice(0, 40)}`, () => {
+        const h = new Header()
+        h.add('To', value)
+        assert.match(h.lines()[0], /^[\x20-\x7e\r\n]+$/)
+        const parsed = h.get_addresses('to')
+        assert.deepEqual(
+          parsed.map((a) => a.address),
+          addresses,
+        )
+        assert.deepEqual(
+          parsed.map((a) => a.phrase ?? ''),
+          names,
+        )
+      })
+    }
+
+    for (const junk of ['\\"', '\\(', '(', '"(', '<']) {
+      it(`add() is linear for unclosed ${junk}`, () => {
+        const value = `é"${junk.repeat(200000)}`
+        const start = performance.now()
+        new Header().add('To', value)
+        assert.ok(performance.now() - start < 5000)
+      })
+    }
+
+    for (const [value, decoded, count] of [
+      ['=?UTF-8?Q?J=C3=B6s?= Müller <a@x.com>', 'JösMüller <a@x.com>', 1],
+      ['Müller, Jörg <a@x.com>', 'Müller, Jörg <a@x.com>', 1],
+      ['Jösé "Joe <a@x.com>', 'Jösé "Joe <a@x.com>'],
+      ['Jösé @ Müller (Sales) <a@x.com>', 'Jösé @ Müller (Sales) <a@x.com>', 1],
+      ['山田太郎\u3000<a@x.com>', '山田太郎\u3000<a@x.com>', 1],
+      ['Mary\u00a0<a@x.com>', 'Mary\u00a0<a@x.com>', 1],
+      ['"é <x@y.com>, B" <a@x.com>', '"é <x@y.com>, B" <a@x.com>'],
+      ['Jösé <a@x.com>,Jürgen <b@y.com>', 'Jösé <a@x.com>,Jürgen <b@y.com>', 2],
+      ['é <a@x.com> ; ü <b@y.com>', 'é <a@x.com> ; ü <b@y.com>', 1],
+    ]) {
+      it(`encodes ${JSON.stringify(value)}`, () => {
+        const h = new Header()
+        h.add('To', value)
+        assert.match(h.lines()[0], /^[\x20-\x7e\r\n]+$/)
+        assert.equal(h.get_decoded('to'), decoded)
+        if (count) assert.equal(h.get_addresses('to').length, count)
+      })
+    }
+
+    it('leaves an address as it is', () => {
+      const h = new Header()
+      h.add('Cc', 'é <jösé@x.com>')
+      assert.equal(h.get('cc'), '=?UTF-8?Q?=C3=A9?= <jösé@x.com>')
+    })
+  })
+
   describe('continuations', () => {
     it('continuations_decoded', () => {
       const h = makeHeader()
       assert.ok(!/\n/.test(h.get_decoded('content-type')))
     })
+  })
+
+  it('bare CRs do not multiply the memory of a header', () => {
+    const { status, stderr } = spawnSync(
+      process.execPath,
+      [
+        '--max-old-space-size=96',
+        '--input-type=module',
+        '-e',
+        `import Header from ${JSON.stringify(new URL('../../lib/header.js', import.meta.url).href)}
+        const line = 'X:' + '\\r'.repeat(988) + '\\r\\n'
+        new Header().parse(Array(6000).fill(line))`,
+      ],
+      { encoding: 'utf8' },
+    )
+    assert.equal(status, 0, stderr.slice(0, 300))
   })
 
   describe('decode', () => {

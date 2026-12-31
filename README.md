@@ -236,8 +236,9 @@ body.on('attachment_start', (contentType, filename, part, stream) => {
 })
 ```
 
-Emitted when a non-inline part (attachment or non-text content type) is
-encountered. `stream` is an `AttachmentStream`. The event propagates to child
+Emitted for each part that has a non-text content type, or a disposition other
+than `inline`, even when it is empty. The text of a text part with an unknown
+disposition is in its `bodytext`, too. `stream` is an `AttachmentStream`. The event propagates to child
 parts automatically.
 
 ### Event: `mime_boundary`
@@ -282,7 +283,7 @@ body.add_filter((ct, enc, buf) => {
 
 Convenience method that adds a filter inserting banners at the end of
 `text/plain` and `text/html` parts, except in a `multipart/signed`. HTML banners are wrapped in `<P>...</P>`
-and inserted just before `</body>` or `</html>`.
+and inserted just before the `</body>` or `</html>` that ends the text, or else at its end.
 
 ```js
 body.set_banner([
