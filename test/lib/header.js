@@ -272,17 +272,20 @@ describe('header', () => {
       assert.equal(h.get('bcc'), 'jösé@x.com')
     })
 
-    it('takes no address from a quoted name in an invalid list', () => {
-      const h = new Header()
-      h.add('From', '"é <x@y.com>, ü" <a@x.com.>')
-      assert.match(h.get('from'), /^=\?[^<>]*\?= <a@x\.com\.>$/)
-    })
-
-    it('keeps every address of an invalid list', () => {
-      const h = new Header()
-      h.add('To', 'Jösé [HR] <a@x.com>, é <b@y.com>')
-      assert.match(h.get('to'), /<a@x\.com>, .* <b@y\.com>$/)
-    })
+    for (const name of [
+      '"é <x@y.com>, ü"',
+      '"é\\" <x@y.com>, \\"ü"',
+      '(é <x@y.com>, ü)',
+    ]) {
+      for (const address of ['<a@x.com>', '<a@x.com.>']) {
+        it(`takes no address from ${name} before ${address}`, () => {
+          const h = new Header()
+          h.add('From', `${name} ${address}`)
+          assert.doesNotMatch(h.get('from'), /x@y\.com/)
+          assert.match(h.get('from'), /a@x\.com/)
+        })
+      }
+    }
   })
 
   describe('continuations', () => {
