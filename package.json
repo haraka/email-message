@@ -1,6 +1,6 @@
 {
   "name": "@haraka/email-message",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Haraka email message",
   "main": "./index.js",
   "type": "module",
