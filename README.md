@@ -243,12 +243,15 @@ disposition is in its `bodytext`, too.
 Also emitted, at the end of the part, for each uuencoded file in a text that
 isn't HTML. `contentType` is then `application/octet-stream`, `filename` is the
 one in the file's `begin` line and `part` is the text part, whose `bodytext`
-still has the encoded file. Each file counts towards `maxMimeParts`.
+still has the encoded file. Each file counts towards `maxMimeParts`. A file with
+data after a line of length zero, where some decoders stop, is emitted twice:
+up to that line, and whole.
 
 An attachment with a `Content-Transfer-Encoding` of `uuencode`, `uue`,
 `x-uuencode` or `x-uue` is held until its end, and emitted for each file in it,
 decoded. The first is emitted twice if its `begin` line and the headers have
-different filenames. Without a file in it, it is emitted as received. A
+different filenames. With anything else in it, or without a file, it is also
+emitted as received. A
 `message/rfc822` or `message/global` with such an encoding is parsed as
 received, and then each file in it is parsed as a message.
 

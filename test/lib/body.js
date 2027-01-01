@@ -1404,12 +1404,7 @@ describe('body', () => {
     it('announces each file of an attachment', () => {
       const { files } = run(
         ['Content-Type: application/x', 'Content-Transfer-Encoding: uue'],
-        [
-          'junk',
-          FILE[0].replace('evil.exe', 'a.txt'),
-          ...FILE.slice(1),
-          ...FILE,
-        ],
+        [FILE[0].replace('evil.exe', 'a.txt'), ...FILE.slice(1), ...FILE],
       )
       assert.deepEqual(files, [
         { ...evil, ct: 'application/x', name: 'a.txt' },
@@ -1451,7 +1446,8 @@ describe('body', () => {
         ['Content-Type: message/rfc822', 'Content-Transfer-Encoding: uue'],
         FILE,
       )
-      assert.deepEqual(files, [evil])
+      // from the lines as received, and decoded
+      assert.deepEqual(files, [evil, evil])
     })
 
     const uuencode = (name, text) => {
@@ -1523,16 +1519,16 @@ describe('body', () => {
         ...uuencode('a.eml', inner),
         ...uuencode('c.eml', nested.join('\r\n')),
       ])
-      const names = files.map(({ name }) => name).sort()
-      const expected = ['a.eml', 'b.eml', 'c.eml', 'inner.zip', 'inner.zip']
-      assert.deepEqual(names, expected)
+      const names = [...new Set(files.map(({ name }) => name))].sort()
+      assert.deepEqual(names, ['a.eml', 'b.eml', 'c.eml', 'inner.zip'])
+      assert.equal(files.filter((f) => f.name === 'inner.zip').length, 2)
     })
 
     it('parses a message that is only labelled uuencode', () => {
       const { files } = run(UUE_MESSAGE, [...inner.split('\r\n'), ...FILE])
       assert.deepEqual(
         files.map(({ name }) => name),
-        ['inner.zip'],
+        ['inner.zip', 'evil.exe'],
       )
     })
 
@@ -1546,9 +1542,129 @@ describe('body', () => {
       ])
       assert.deepEqual(
         files.map(({ name }) => name),
-        ['x.eml', 'inner.zip'],
+        ['x.eml', 'x.eml', 'inner.zip'],
       )
     })
+
+    it('announces no content type of null for a part without a body', () => {
+      const body = new Body()
+      const types = []
+      body.on('attachment_start', (ct) => types.push(ct))
+      body.state = 'headers'
+      body.parse_more('Content-Disposition: foo\r\n')
+      body.parse_more('Content-Transfer-Encoding: uue\r\n')
+      body.parse_end()
+      assert.deepEqual(types, [])
+    })
+
+    for (const disposition of ['attachment', 'inline']) {
+      it(`announces the file of an ${disposition} message that starts as HTML`, () => {
+        const { files } = run(
+          [
+            'Content-Type: message/rfc822; name=evil.exe',
+            'Content-Transfer-Encoding: uue',
+            `Content-Disposition: ${disposition}`,
+          ],
+          ['Content-Type: text/html', '', ...FILE],
+        )
+        assert.ok(
+          files.some((f) => f.name === 'evil.exe' && f.content === 'Cat'),
+        )
+      })
+    }
+
+    for (const [type, disposition] of [
+      ['text/plain', 'foo'],
+      ['application/zip', 'attachment'],
+    ]) {
+      const headers = [
+        `Content-Type: ${type}`,
+        `Content-Disposition: ${disposition}; filename=a.zip`,
+        'Content-Transfer-Encoding: uue',
+      ]
+      for (const [where, lines] of [
+        ['before', ['PK raw', ...FILE]],
+        ['after', [...FILE, 'PK raw']],
+        ['between', [...FILE, 'PK raw', ...FILE]],
+        ['inside', [...FILE.slice(0, 2), 'pk raw', ...FILE.slice(2)]],
+        ['in a line of', [FILE[0], `${FILE[1]}PK raw`, ...FILE.slice(2)]],
+        [
+          'in the name of',
+          [`${FILE[0]}${'PK raw'.repeat(50)}`, ...FILE.slice(1)],
+        ],
+        ['in an empty file before', ['begin 644 PK raw', ...FILE]],
+      ]) {
+        it(`announces ${type} as received with content ${where} a file`, () => {
+          const { files } = run(headers, lines)
+          const content = `${lines.join('\r\n')}\r\n`
+          assert.ok(
+            files.some((f) => f.name === 'a.zip' && f.content === 'Cat'),
+          )
+          assert.ok(
+            files.some((f) => f.name === 'a.zip' && f.content === content),
+          )
+        })
+      }
+
+      it(`announces ${type} only decoded without other content`, () => {
+        const { files } = run(headers, ['', ...FILE, '', ...FILE, ''])
+        assert.ok(files.every((f) => f.content === 'Cat'))
+      })
+
+      it(`announces ${type} as received past the cap on parts`, () => {
+        const { files } = run(headers, [...FILE, ...FILE], {
+          options: { maxMimeParts: 0 },
+        })
+        assert.ok(files.some((f) => f.content.startsWith('begin')))
+      })
+    }
+
+    it('gives each name of a file its own copy', () => {
+      const body = new Body()
+      const contents = []
+      body.on('attachment_start', (ct, name, part, stream) => {
+        stream.on('data', (data) => {
+          contents.push(data.toString())
+          data.fill('X')
+        })
+      })
+      body.state = 'headers'
+      for (const line of [
+        'Content-Type: application/zip; name=a.zip',
+        'Content-Transfer-Encoding: uue',
+        '',
+        ...FILE,
+      ]) {
+        body.parse_more(`${line}\n`)
+      }
+      body.parse_end()
+      assert.deepEqual(contents, ['Cat', 'Cat'])
+    })
+
+    for (const end of ['`', ' ', '`x']) {
+      const lines = [FILE[0], FILE[1], end, FILE[1], 'end']
+
+      it(`reads on after ${JSON.stringify(end)}, and stops there`, () => {
+        assert.deepEqual(run([], lines).files, [
+          evil,
+          { ...evil, content: 'CatCat' },
+        ])
+      })
+
+      it(`does so under both names of a file with ${JSON.stringify(end)}`, () => {
+        const { files } = run(
+          ['Content-Type: a/b; name=a.zip', 'Content-Transfer-Encoding: uue'],
+          lines,
+        )
+        for (const name of ['a.zip', 'evil.exe']) {
+          for (const content of ['Cat', 'CatCat']) {
+            assert.ok(
+              files.some((f) => f.name === name && f.content === content),
+            )
+          }
+        }
+      })
+    }
 
     it('announces a decoded message under its filename', () => {
       const { files } = run(
@@ -1575,17 +1691,16 @@ describe('body', () => {
     })
 
     it('decodes text with an unknown disposition under its filename', () => {
-      const lines = ['hi', ...FILE]
       const { body, files } = run(
         [
           'Content-Type: text/plain',
           'Content-Disposition: foo; filename=a.zip',
           'Content-Transfer-Encoding: uue',
         ],
-        lines,
+        FILE,
       )
       assert.deepEqual(files, [{ ...evil, name: 'a.zip' }, evil])
-      assert.equal(body.bodytext, `${lines.join('\r\n')}\r\n`)
+      assert.equal(body.bodytext, `${FILE.join('\r\n')}\r\n`)
     })
 
     for (const lines of [[], ['hi']]) {
