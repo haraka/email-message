@@ -238,7 +238,19 @@ body.on('attachment_start', (contentType, filename, part, stream) => {
 
 Emitted for each part that has a non-text content type, or a disposition other
 than `inline`, even when it is empty. The text of a text part with an unknown
-disposition is in its `bodytext`, too. `stream` is an `AttachmentStream`. The event propagates to child
+disposition is in its `bodytext`, too.
+
+Also emitted, at the end of the part, for each uuencoded file in a text that
+isn't HTML. `contentType` is then `application/octet-stream`, `filename` is the
+one in the file's `begin` line and `part` is the text part, whose `bodytext`
+still has the encoded file. Each file counts towards `maxMimeParts`.
+
+An attachment with a `Content-Transfer-Encoding` of `uuencode`, `uue`,
+`x-uuencode` or `x-uue` is held until its end, and emitted for each file in it,
+decoded. The first is emitted twice if its `begin` line and the headers have
+different filenames. Without a file in it, it is emitted as received.
+
+`stream` is an `AttachmentStream`. The event propagates to child
 parts automatically.
 
 ### Event: `mime_boundary`
@@ -262,6 +274,7 @@ this one did not parse, so a caller can reject the message:
 - `boundary_not_found`: a multipart with content but without its boundary; the content went unparsed
 - `malformed_header`: a part header line that is neither a header nor a fold; the part's body starts there
 - `too_many_headers`: more header lines in all parts than `maxHeaderLines`; the rest were dropped
+- `too_many_zeros`: uuencoded lines shorter than their length claims by more than 16 MiB in all; the rest got only the bytes they have
 - `too_many_parts`: more parts than `maxMimeParts`; the rest went unparsed
 - `too_deep`: parts nested deeper than `maxMimeDepth`, or messages than `maxMessageDepth`; the rest went unparsed
 

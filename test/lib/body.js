@@ -1340,6 +1340,272 @@ describe('body', () => {
     })
   })
 
+  describe('uuencode', () => {
+    const FILE = ['begin 644 evil.exe', '#0V%T', '`', 'end']
+
+    const run = (headers, lines, { setup, options } = {}) => {
+      const body = new Body(undefined, options)
+      const files = []
+      const defects = []
+      body.on('attachment_start', (ct, name, part, stream) => {
+        const file = { ct, name, content: '' }
+        files.push(file)
+        stream.on('data', (data) => (file.content += data))
+        stream.on('end', () => (file.ended = true))
+      })
+      body.on('mime_defect', (defect) => defects.push(defect))
+      setup?.(body)
+      body.state = 'headers'
+      let out = ''
+      for (const line of [...headers, '']) body.parse_more(`${line}\r\n`)
+      for (const line of lines) {
+        out += body.parse_more(`${line}\r\n`)
+      }
+      out += body.parse_end()
+      return {
+        body,
+        files,
+        defects,
+        out,
+      }
+    }
+    const evil = {
+      ct: 'application/octet-stream',
+      name: 'evil.exe',
+      content: 'Cat',
+      ended: true,
+    }
+
+    for (const cte of ['x-uuencode', 'X-UUE', 'uuencode', 'uue']) {
+      it(`decodes ${cte}`, () => {
+        const { files } = run(
+          [
+            'Content-Type: application/zip',
+            `Content-Transfer-Encoding: ${cte}`,
+          ],
+          FILE,
+        )
+        assert.deepEqual(files, [{ ...evil, ct: 'application/zip' }])
+      })
+    }
+
+    it('announces a file under both of its names', () => {
+      const { files } = run(
+        [
+          'Content-Type: application/zip; name=a.zip',
+          'Content-Transfer-Encoding: uue',
+        ],
+        FILE,
+      )
+      const zip = { ...evil, ct: 'application/zip; name=a.zip' }
+      assert.deepEqual(files, [{ ...zip, name: 'a.zip' }, zip])
+    })
+
+    it('announces each file of an attachment', () => {
+      const { files } = run(
+        ['Content-Type: application/x', 'Content-Transfer-Encoding: uue'],
+        [
+          'junk',
+          FILE[0].replace('evil.exe', 'a.txt'),
+          ...FILE.slice(1),
+          ...FILE,
+        ],
+      )
+      assert.deepEqual(files, [
+        { ...evil, ct: 'application/x', name: 'a.txt' },
+        evil,
+      ])
+    })
+
+    it('leaves the text of a part as received', () => {
+      const lines = [
+        'before',
+        FILE[0],
+        '`http://evil.example/',
+        ...FILE.slice(1),
+      ]
+      const { body, files } = run(
+        ['Content-Transfer-Encoding: uuencode'],
+        lines,
+      )
+      assert.equal(body.bodytext, `${lines.join('\r\n')}\r\n`)
+      assert.deepEqual(files, [evil])
+    })
+
+    it('filters a part with an unknown disposition once', () => {
+      const { out } = run(
+        ['Content-Disposition: x', 'Content-Transfer-Encoding: uuencode'],
+        ['secret', ...FILE],
+        {
+          setup: (b) =>
+            b.add_filter((ct, enc, buf) =>
+              Buffer.from(String(buf).replace('secret', 'XXX')),
+            ),
+        },
+      )
+      assert.equal(out, `${['XXX', ...FILE].join('\r\n')}\r\n`)
+    })
+
+    it('finds a file in an attached message', () => {
+      const { files } = run(
+        ['Content-Type: message/rfc822', 'Content-Transfer-Encoding: uue'],
+        FILE,
+      )
+      assert.deepEqual(files, [evil])
+    })
+
+    it('adds a banner to a part as received', () => {
+      const lines = ['hi', ...FILE]
+      const { out } = run(['Content-Transfer-Encoding: uuencode'], lines, {
+        setup: (body) => body.set_banner(['banner', 'banner']),
+      })
+      assert.equal(out, `${lines.join('\r\n')}\r\n\nbanner\n`)
+    })
+
+    it('finds the filename after other lines', () => {
+      const { files } = run(
+        [
+          'Content-Type: application/zip',
+          'Content-Transfer-Encoding: uuencode',
+        ],
+        ['', ...FILE],
+      )
+      assert.deepEqual(files, [{ ...evil, ct: 'application/zip' }])
+    })
+
+    it('announces an attachment without a begin line', () => {
+      const { files } = run(
+        [
+          'Content-Type: application/zip',
+          'Content-Transfer-Encoding: uuencode',
+        ],
+        ['one', '', 'two'],
+      )
+      assert.deepEqual(files, [
+        {
+          ct: 'application/zip',
+          name: '',
+          content: 'one\r\n\r\ntwo\r\n',
+          ended: true,
+        },
+      ])
+    })
+
+    it('prefers a standard encoding to uuencode', () => {
+      const { body } = run(
+        ['Content-Transfer-Encoding: uue', 'Content-Transfer-Encoding: base64'],
+        ['SGVsbG8='],
+      )
+      assert.equal(body.bodytext, 'Hello')
+    })
+
+    for (const cte of ['7bit', 'uuencode']) {
+      it(`bounds the zeros that ${cte} lines leave out`, () => {
+        const { files, defects } = run(
+          [`Content-Transfer-Encoding: ${cte}`],
+          ['begin 644 x\n' + '_\n'.repeat(600000)],
+        )
+        assert.ok(files[0].content.length < 20 * 1024 * 1024)
+        assert.deepEqual(defects, ['too_many_zeros'])
+      })
+    }
+
+    for (const [what, headers, lines] of [
+      ['text without headers', [], FILE],
+      [
+        'text after other text',
+        ['Content-Type: text/plain'],
+        ['hi', '', ...FILE],
+      ],
+      ['text without its end', [], FILE.slice(0, 2)],
+      ['text with blank lines', [], [FILE[0], '', ...FILE.slice(1)]],
+      ['lines with a suffix', [], [FILE[0], `${FILE[1]}zz`, 'end']],
+      [
+        'text with junk before the data',
+        [],
+        [FILE[0], 'junk', ...FILE.slice(1)],
+      ],
+      [
+        'uuencoded text labelled UTF-16',
+        [
+          'Content-Type: text/plain; charset=utf-16',
+          'Content-Transfer-Encoding: uue',
+        ],
+        FILE,
+      ],
+      [
+        'a multipart without a boundary',
+        ['Content-Type: multipart/mixed'],
+        FILE,
+      ],
+      [
+        'base64 text',
+        ['Content-Transfer-Encoding: base64'],
+        [Buffer.from(FILE.join('\n')).toString('base64')],
+      ],
+      [
+        'UTF-16 text',
+        [
+          'Content-Type: text/plain; charset=utf-16le',
+          'Content-Transfer-Encoding: base64',
+        ],
+        [Buffer.from(FILE.join('\n'), 'utf16le').toString('base64')],
+      ],
+    ]) {
+      it(`announces a file in ${what}`, () => {
+        assert.deepEqual(run(headers, lines).files, [evil])
+      })
+    }
+
+    it('announces each file, and passes the text on as it was', () => {
+      const lines = ['hi', ...FILE, 'and', ...FILE, 'bye']
+      const { body, files, out } = run([], lines)
+      assert.deepEqual(files, [evil, evil])
+      assert.equal(out, `${lines.join('\r\n')}\r\n`)
+      assert.equal(body.bodytext, out)
+    })
+
+    for (const lines of [
+      ['begin 644 of these', 'and then stop'],
+      ['begin with this', '#0V%T'],
+      ['> begin 644 evil.exe', '#0V%T'],
+      ['begin 644 evil.exe'],
+      ['begin 644 evil.exe', 'end'],
+    ]) {
+      it(`${JSON.stringify(lines)} is no file`, () => {
+        assert.deepEqual(run([], lines).files, [])
+      })
+    }
+
+    it('ignores HTML, where no client looks for files', () => {
+      assert.deepEqual(run(['Content-Type: text/html'], FILE).files, [])
+    })
+
+    it('is linear for a begin line with many spaces', () => {
+      const start = performance.now()
+      run([], [`begin 644 x${' '.repeat(500000)}y`])
+      assert.ok(performance.now() - start < 5000)
+    })
+
+    it('counts files as parts', () => {
+      const { files, defects } = run([], [...FILE, ...FILE, ...FILE], {
+        options: { maxMimeParts: 2 },
+      })
+      assert.equal(files.length, 2)
+      assert.deepEqual(defects, ['too_many_parts'])
+    })
+
+    it('keeps the end of a filename with a line separator', () => {
+      const { files } = run([], ['begin 644 a.txt\u2028.exe', ...FILE.slice(1)])
+      assert.equal(files[0].name, 'a.txt.exe')
+    })
+
+    it('removes characters that disguise a filename', () => {
+      const { files } = run([], ['begin 644 a\u202Efdp.exe', ...FILE.slice(1)])
+      assert.equal(files[0].name, 'afdp.exe')
+    })
+  })
+
   describe('hostile input', () => {
     const multiparts = (n) =>
       Array.from({ length: n }, (_, i) => [
