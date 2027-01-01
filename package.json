@@ -55,7 +55,7 @@
     "typescript": "^7.1.2"
   },
   "dependencies": {
-    "@haraka/config": "^2.2.1",
+    "@haraka/config": "^2.3.0",
     "@haraka/email-address": "^3.1.7",
     "@haraka/message-stream": "^3.0.2",
     "iconv-lite": "^1.1.0",

@@ -5,8 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Unreleased
 
 - feat: set_logger() replaces the console
-- fix(header): decode words with white space in them
+- feat(body): announce uuencoded files in text
+- feat(body): announce files in uuencoded parts
 - change(body): decode base64 with libbase64
+- fix(header): decode words with white space in them
 - fix(header): add() parses address headers
 
 ### [2.2.0] - 2026-12-31

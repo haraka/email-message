@@ -238,7 +238,23 @@ body.on('attachment_start', (contentType, filename, part, stream) => {
 
 Emitted for each part that has a non-text content type, or a disposition other
 than `inline`, even when it is empty. The text of a text part with an unknown
-disposition is in its `bodytext`, too. `stream` is an `AttachmentStream`. The event propagates to child
+disposition is in its `bodytext`, too.
+
+Also emitted, at the end of the part, for each uuencoded file in a text that
+isn't HTML. `contentType` is then `application/octet-stream`, `filename` is the
+one in the file's `begin` line and `part` is the text part, whose `bodytext`
+still has the encoded file. Each file counts towards `maxMimeParts`. A file with
+data after a line of length zero, where some decoders stop, is emitted twice:
+up to that line, and whole.
+
+An attachment with a `Content-Transfer-Encoding` of `uuencode`, `uue`,
+`x-uuencode` or `x-uue` is emitted as received, and then once more for each
+uuencoded file in it. The first file is emitted twice if its `begin` line and
+the headers have different filenames. A `message/rfc822` or `message/global`
+with such an encoding is parsed as received, and then each file in it is parsed
+as a message.
+
+`stream` is an `AttachmentStream`. The event propagates to child
 parts automatically.
 
 ### Event: `mime_boundary`
@@ -260,8 +276,10 @@ this one did not parse, so a caller can reject the message:
 - `ambiguous_params(content-type)`, `ambiguous_params(content-disposition)`: parameters that aren't strict RFC 2045 syntax, or a repeated parameter
 - `no_boundary`: a multipart without a boundary
 - `boundary_not_found`: a multipart with content but without its boundary; the content went unparsed
+- `ambiguous_uuencode`: a uuencoded file, within another message, that decoders end at different lines; only its longest form was parsed as a message
 - `malformed_header`: a part header line that is neither a header nor a fold; the part's body starts there
 - `too_many_headers`: more header lines in all parts than `maxHeaderLines`; the rest were dropped
+- `too_many_zeros`: uuencoded lines shorter than their length claims by more than 16 MiB in all; the rest got only the bytes they have
 - `too_many_parts`: more parts than `maxMimeParts`; the rest went unparsed
 - `too_deep`: parts nested deeper than `maxMimeDepth`, or messages than `maxMessageDepth`; the rest went unparsed
 
