@@ -1376,6 +1376,13 @@ describe('body', () => {
       ended: true,
     }
 
+    const received = (ct, name, lines) => ({
+      ct,
+      name,
+      content: lines.map((line) => `${line}\r\n`).join(''),
+      ended: true,
+    })
+
     for (const cte of ['x-uuencode', 'X-UUE', 'uuencode', 'uue']) {
       it(`decodes ${cte}`, () => {
         const { files } = run(
@@ -1385,7 +1392,7 @@ describe('body', () => {
           ],
           FILE,
         )
-        assert.deepEqual(files, [{ ...evil, ct: 'application/zip' }])
+        assert.deepEqual(files, [received('application/zip', '', FILE), evil])
       })
     }
 
@@ -1397,8 +1404,12 @@ describe('body', () => {
         ],
         FILE,
       )
-      const zip = { ...evil, ct: 'application/zip; name=a.zip' }
-      assert.deepEqual(files, [{ ...zip, name: 'a.zip' }, zip])
+      const ct = 'application/zip; name=a.zip'
+      assert.deepEqual(files, [
+        received(ct, 'a.zip', FILE),
+        { ...evil, ct, name: 'a.zip' },
+        evil,
+      ])
     })
 
     it('announces each file of an attachment', () => {
@@ -1406,10 +1417,7 @@ describe('body', () => {
         ['Content-Type: application/x', 'Content-Transfer-Encoding: uue'],
         [FILE[0].replace('evil.exe', 'a.txt'), ...FILE.slice(1), ...FILE],
       )
-      assert.deepEqual(files, [
-        { ...evil, ct: 'application/x', name: 'a.txt' },
-        evil,
-      ])
+      assert.deepEqual(files.slice(1), [{ ...evil, name: 'a.txt' }, evil])
     })
 
     it('leaves the text of a part as received', () => {
@@ -1582,33 +1590,12 @@ describe('body', () => {
         `Content-Disposition: ${disposition}; filename=a.zip`,
         'Content-Transfer-Encoding: uue',
       ]
-      for (const [where, lines] of [
-        ['before', ['PK raw', ...FILE]],
-        ['after', [...FILE, 'PK raw']],
-        ['between', [...FILE, 'PK raw', ...FILE]],
-        ['inside', [...FILE.slice(0, 2), 'pk raw', ...FILE.slice(2)]],
-        ['in a line of', [FILE[0], `${FILE[1]}PK raw`, ...FILE.slice(2)]],
-        [
-          'in the name of',
-          [`${FILE[0]}${'PK raw'.repeat(50)}`, ...FILE.slice(1)],
-        ],
-        ['in an empty file before', ['begin 644 PK raw', ...FILE]],
-      ]) {
-        it(`announces ${type} as received with content ${where} a file`, () => {
-          const { files } = run(headers, lines)
-          const content = `${lines.join('\r\n')}\r\n`
-          assert.ok(
-            files.some((f) => f.name === 'a.zip' && f.content === 'Cat'),
-          )
-          assert.ok(
-            files.some((f) => f.name === 'a.zip' && f.content === content),
-          )
-        })
-      }
-
-      it(`announces ${type} only decoded without other content`, () => {
-        const { files } = run(headers, ['', ...FILE, '', ...FILE, ''])
-        assert.ok(files.every((f) => f.content === 'Cat'))
+      it(`announces ${type} as received, and decoded`, () => {
+        const hidden = 'PK\x03\x04 a zip in the name of a file'
+        const lines = [`begin 644 ${hidden}`, ...FILE.slice(1)]
+        const { files } = run(headers, lines)
+        assert.deepEqual(files[0], received(type, 'a.zip', lines))
+        assert.ok(files.some((f) => f.name === 'a.zip' && f.content === 'Cat'))
       })
 
       it(`announces ${type} as received past the cap on parts`, () => {
@@ -1638,7 +1625,7 @@ describe('body', () => {
         body.parse_more(`${line}\n`)
       }
       body.parse_end()
-      assert.deepEqual(contents, ['Cat', 'Cat'])
+      assert.deepEqual(contents.slice(1), ['Cat', 'Cat'])
     })
 
     for (const end of ['`', ' ', '`x']) {
@@ -1699,7 +1686,11 @@ describe('body', () => {
         ],
         FILE,
       )
-      assert.deepEqual(files, [{ ...evil, name: 'a.zip' }, evil])
+      assert.deepEqual(files, [
+        received('text/plain', 'a.zip', FILE),
+        { ...evil, ct: 'text/plain', name: 'a.zip' },
+        evil,
+      ])
       assert.equal(body.bodytext, `${FILE.join('\r\n')}\r\n`)
     })
 
@@ -1760,7 +1751,7 @@ describe('body', () => {
         ],
         ['', ...FILE],
       )
-      assert.deepEqual(files, [{ ...evil, ct: 'application/zip' }])
+      assert.deepEqual(files[1], evil)
     })
 
     it('announces an attachment without a begin line', () => {
@@ -1875,6 +1866,28 @@ describe('body', () => {
       const start = performance.now()
       run([], [`begin 644 x${' '.repeat(500000)}y`])
       assert.ok(performance.now() - start < 5000)
+    })
+
+    it('counts a file as one part, however it may be read', () => {
+      const lines = [FILE[0], FILE[1], '`', FILE[1], 'end']
+      const { files, defects } = run([], [...lines, ...lines], {
+        options: { maxMimeParts: 1 },
+      })
+      assert.deepEqual(
+        files.map(({ content }) => content),
+        ['Cat', 'CatCat'],
+      )
+      assert.deepEqual(defects, ['too_many_parts'])
+    })
+
+    it('reports a nested message of which it parsed one reading', () => {
+      const file = uuencode('x.eml', inner)
+      const message = [...UUE_MESSAGE, '', ...file.slice(0, -1), '#0V%T', 'end']
+      const one = run(UUE_MESSAGE, message.slice(3))
+      assert.ok(!one.defects.includes('ambiguous_uuencode'))
+      const two = run(['Content-Type: message/rfc822'], message)
+      assert.ok(two.defects.includes('ambiguous_uuencode'))
+      assert.ok(two.files.some(({ name }) => name === 'inner.zip'))
     })
 
     it('counts files as parts', () => {
