@@ -1838,6 +1838,39 @@ describe('body', () => {
       })
     }
 
+    for (const [charset, encode] of [
+      ['utf-16le', (text) => Buffer.from(text, 'utf16le')],
+      ['utf-16be', (text) => Buffer.from(text, 'utf16le').swap16()],
+      ['utf-16', (text) => Buffer.from(`\ufeff${text}`, 'utf16le')],
+      ['utf-16', (text) => Buffer.from(`\0\n${text}`)],
+    ]) {
+      for (const disposition of ['inline', 'attachment', 'x']) {
+        it(`finds a file in ${disposition} ${charset} labelled uuencode`, () => {
+          const body = new Body()
+          const files = []
+          body.on('attachment_start', (ct, name) => files.push(name))
+          body.state = 'headers'
+          for (const line of [
+            `Content-Type: text/plain; charset=${charset}`,
+            `Content-Disposition: ${disposition}`,
+            'Content-Transfer-Encoding: uuencode',
+            '',
+          ]) {
+            body.parse_more(`${line}\r\n`)
+          }
+          const raw = encode(`${FILE.join('\n')}\n`)
+          for (let start = 0; start < raw.length;) {
+            const end = raw.indexOf(10, start) + 1 || raw.length
+            body.parse_more(raw.subarray(start, end))
+            start = end
+          }
+          body.parse_end()
+          assert.equal(files.at(-1), 'evil.exe')
+          assert.equal(files.length, disposition === 'inline' ? 1 : 2)
+        })
+      }
+    }
+
     it('announces each file, and passes the text on as it was', () => {
       const lines = ['hi', ...FILE, 'and', ...FILE, 'bye']
       const { body, files, out } = run([], lines)
