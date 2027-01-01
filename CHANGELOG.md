@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - change(body): decode base64 with libbase64
 - fix(header): decode words with white space in them
 - fix(header): add() parses address headers
+- fix(body): read text with an invalid type
 
 ### [2.2.0] - 2026-12-31
 
