@@ -278,7 +278,7 @@ this one did not parse, so a caller can reject the message:
 - `repeated(content-type)`, `repeated(content-disposition)`, `repeated(content-transfer-encoding)`: more than one instance
 - `ambiguous_params(content-type)`, `ambiguous_params(content-disposition)`: parameters that aren't strict RFC 2045 syntax, or a repeated parameter
 - `no_boundary`: a multipart without a boundary
-- `boundary_not_found`: a multipart with content but without its boundary; the content went unparsed
+- `boundary_not_found`: a multipart with content but without its boundary; the content is in the part's `bodytext`, decoded but not split into parts
 - `ambiguous_uuencode`: a uuencoded file, within another message, that decoders end at different lines; only its longest form was parsed as a message
 - `malformed_header`: a part header line that is neither a header nor a fold; the part's body starts there
 - `too_many_headers`: more header lines in all parts than `maxHeaderLines`; the rest were dropped
