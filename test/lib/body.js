@@ -1091,6 +1091,16 @@ describe('body', () => {
       })
     }
 
+    it('keeps 8-bit content without the boundary, labelled UTF-16', () => {
+      const { body } = parse([
+        TWO_TYPES[0],
+        'Content-Type: text/html; charset=utf-16',
+        '',
+        'http://a.com',
+      ])
+      assert.equal(body.bodytext, 'http://a.com\n')
+    })
+
     it('keeps content without the boundary in a nested multipart', () => {
       const { body } = parse([
         ...multipart,
@@ -2320,6 +2330,8 @@ describe('body', () => {
       })
 
       for (const contentType of [
+        '',
+        '; charset=us-ascii',
         'text',
         'TEXT',
         'text/',
@@ -2342,7 +2354,7 @@ describe('body', () => {
         })
       }
 
-      for (const contentType of ['', 'x', 'textile', 'text-x', 'pdf text/']) {
+      for (const contentType of ['x', 'textile', 'text-x', 'pdf text/']) {
         it(`"${contentType}" is an attachment without text`, () => {
           const { body, types } = parse([
             `Content-Type: ${contentType}`,
@@ -2354,15 +2366,17 @@ describe('body', () => {
         })
       }
 
-      it('reads the charset of text with an invalid type', () => {
-        const { body } = parse([
-          'Content-Type: text; charset=utf-16le',
-          'Content-Transfer-Encoding: base64',
-          '',
-          Buffer.from('http://a.com', 'utf16le').toString('base64'),
-        ])
-        assert.equal(body.bodytext, 'http://a.com')
-      })
+      for (const type of ['', 'text']) {
+        it(`reads the charset of text with the type "${type}"`, () => {
+          const { body } = parse([
+            `Content-Type: ${type}; charset=utf-16le`,
+            'Content-Transfer-Encoding: base64',
+            '',
+            Buffer.from('http://a.com', 'utf16le').toString('base64'),
+          ])
+          assert.equal(body.bodytext, 'http://a.com')
+        })
+      }
 
       for (const [encoding, content] of [
         ['7bit', 'hello'],

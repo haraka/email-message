@@ -238,10 +238,11 @@ body.on('attachment_start', (contentType, filename, part, stream) => {
 
 Emitted for each part that has a non-text content type, or a disposition other
 than `inline`, even when it is empty. The text of a text part with an unknown
-disposition is in its `bodytext`, too. So is that of a part whose invalid
-`Content-Type` is `text`, alone or followed by anything but more of the word, as
-in `text/` or `text; x`, unless its disposition is `attachment`. The
-`contentType` of a part with an invalid one is `application/octet-stream`.
+disposition is in its `bodytext`, too. So is that of a part whose
+`Content-Type` is empty, or is an invalid `text`, alone or followed by anything
+but more of the word, as in `text/` or `text; x`, unless its disposition is
+`attachment`. The `contentType` of a part with an empty or invalid one is
+`application/octet-stream`.
 
 Also emitted, at the end of the part, for each uuencoded file in a text that
 isn't HTML. `contentType` is then `application/octet-stream`, `filename` is the
