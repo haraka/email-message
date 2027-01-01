@@ -194,6 +194,23 @@ describe('header', () => {
     })
   })
 
+  describe('encoded words with white space in them', () => {
+    for (const [value, decoded] of [
+      ['=?utf-8?Q?J=C3=B6 b ?= c', 'Jö b  c'],
+      ['=?utf-8?Q?a\tb\t?=', 'a\tb\t'],
+      ['=?utf-8?B?SsO2 IGI=?=', 'Jö b'],
+      ['=?utf-8?Q?a\r\n b?=', 'a b'],
+      ['=?utf-8?Q?J=C3=B6 ü?=', 'Jö ü'],
+      ['=?utf-8?Q? is not closed', '=?utf-8?Q? is not closed'],
+    ]) {
+      it(JSON.stringify(value), () => {
+        const h = new Header()
+        h.parse([`Subject: ${value}\r\n`])
+        assert.equal(h.get_decoded('subject'), decoded)
+      })
+    }
+  })
+
   describe('add address headers', () => {
     for (const [value, names, addresses] of [
       [

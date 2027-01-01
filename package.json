@@ -59,6 +59,7 @@
     "@haraka/email-address": "^3.1.7",
     "@haraka/message-stream": "^3.0.2",
     "iconv-lite": "^1.1.0",
+    "libbase64": "^1.4.1",
     "libmime": "^5.6.6",
     "libqp": "^3.0.2"
   },

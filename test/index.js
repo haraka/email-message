@@ -2,7 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import fs from 'node:fs'
 import path from 'node:path'
-import { Body, Header } from '../index.js'
+import { Body, Header, set_logger } from '../index.js'
 
 function parseMessage(lines) {
   const header = new Header()
@@ -387,5 +387,23 @@ describe('parsing', () => {
       assert.ok(attachmentSeen)
       assert.equal(body.children.length, 2)
     })
+  })
+})
+
+describe('set_logger', () => {
+  it('replaces the console', () => {
+    const logged = []
+    const log = (msg) => logged.push(msg)
+    set_logger({ lognotice: log, logerror: log, logwarn: log })
+    try {
+      new Header().add('bad name', 'x')
+    } finally {
+      set_logger({
+        lognotice: console.log,
+        logerror: console.error,
+        logwarn: console.error,
+      })
+    }
+    assert.deepEqual(logged, ['Refusing to add header name: "bad name"'])
   })
 })

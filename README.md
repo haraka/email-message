@@ -367,6 +367,19 @@ s.on('end', () => console.log('attachment done'))
 
 ---
 
+## `set_logger(logger)`
+
+Messages go to the console until this sets an object with `lognotice`,
+`logwarn` and `logerror` methods, such as Haraka's logger.
+
+```js
+import { set_logger } from '@haraka/email-message'
+
+set_logger(logger)
+```
+
+---
+
 ## Encoding support
 
 `iconv-lite` handles most encodings. For rare legacy encodings not covered by
