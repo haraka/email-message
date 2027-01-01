@@ -248,7 +248,9 @@ still has the encoded file. Each file counts towards `maxMimeParts`.
 An attachment with a `Content-Transfer-Encoding` of `uuencode`, `uue`,
 `x-uuencode` or `x-uue` is held until its end, and emitted for each file in it,
 decoded. The first is emitted twice if its `begin` line and the headers have
-different filenames. Without a file in it, it is emitted as received.
+different filenames. Without a file in it, it is emitted as received. A
+`message/rfc822` or `message/global` with such an encoding is parsed as
+received, and then each file in it is parsed as a message.
 
 `stream` is an `AttachmentStream`. The event propagates to child
 parts automatically.

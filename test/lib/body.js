@@ -1454,6 +1454,181 @@ describe('body', () => {
       assert.deepEqual(files, [evil])
     })
 
+    const uuencode = (name, text) => {
+      const lines = [`begin 644 ${name}`]
+      const data = Buffer.from(text)
+      for (let i = 0; i < data.length; i += 45) {
+        const chunk = data.subarray(i, i + 45)
+        let line = String.fromCharCode(32 + chunk.length)
+        for (let j = 0; j < chunk.length; j += 3) {
+          const bits = Buffer.concat([
+            chunk.subarray(j, j + 3),
+            Buffer.alloc(2),
+          ])
+          for (const shift of [18, 12, 6, 0]) {
+            const sextet = (bits.readUIntBE(0, 3) >> shift) & 63
+            line += String.fromCharCode(sextet ? sextet + 32 : 96)
+          }
+        }
+        lines.push(line)
+      }
+      return [...lines, '`', 'end']
+    }
+    const inner = [
+      'Content-Type: application/zip; name=inner.zip',
+      '',
+      'Cat',
+      '',
+    ].join('\r\n')
+    const UUE_MESSAGE = [
+      'Content-Type: message/rfc822',
+      'Content-Transfer-Encoding: uue',
+    ]
+
+    for (const [what, headers] of [
+      ['a message', UUE_MESSAGE],
+      [
+        'a message/global',
+        ['Content-Type: message/global', 'Content-Transfer-Encoding: uue'],
+      ],
+      [
+        'an attached message',
+        [...UUE_MESSAGE, 'Content-Disposition: attachment'],
+      ],
+    ]) {
+      it(`parses ${what} that is uuencoded`, () => {
+        const lines = uuencode('x.eml', inner)
+        const { files, out } = run(headers, lines)
+        assert.deepEqual(
+          files.filter(({ name }) => name === 'inner.zip'),
+          [
+            {
+              ct: 'application/zip; name=inner.zip',
+              name: 'inner.zip',
+              content: 'Cat\r\n',
+              ended: true,
+            },
+          ],
+        )
+        assert.ok(files.some(({ name }) => name === 'x.eml'))
+        assert.equal(out, `${lines.join('\r\n')}\r\n`)
+      })
+    }
+
+    it('parses each message in a uuencoded one, at any depth', () => {
+      const nested = [...UUE_MESSAGE, '', ...uuencode('b.eml', inner)]
+      const { files } = run(UUE_MESSAGE, [
+        'X: y',
+        '',
+        ...uuencode('a.eml', inner),
+        ...uuencode('c.eml', nested.join('\r\n')),
+      ])
+      const names = files.map(({ name }) => name).sort()
+      const expected = ['a.eml', 'b.eml', 'c.eml', 'inner.zip', 'inner.zip']
+      assert.deepEqual(names, expected)
+    })
+
+    it('parses a message that is only labelled uuencode', () => {
+      const { files } = run(UUE_MESSAGE, [...inner.split('\r\n'), ...FILE])
+      assert.deepEqual(
+        files.map(({ name }) => name),
+        ['inner.zip'],
+      )
+    })
+
+    it('parses a uuencoded message in an encoded one', () => {
+      const message = [...UUE_MESSAGE, '', ...uuencode('x.eml', inner)]
+      const { files } = run(UUE_MESSAGE, [
+        'Content-Type: message/rfc822',
+        'Content-Transfer-Encoding: base64',
+        '',
+        Buffer.from(message.join('\r\n')).toString('base64'),
+      ])
+      assert.deepEqual(
+        files.map(({ name }) => name),
+        ['x.eml', 'inner.zip'],
+      )
+    })
+
+    it('announces a decoded message under its filename', () => {
+      const { files } = run(
+        [
+          'Content-Type: message/rfc822; name=a.zip',
+          'Content-Transfer-Encoding: uue',
+          'Content-Disposition: attachment',
+        ],
+        FILE,
+      )
+      assert.ok(files.some((f) => f.name === 'a.zip' && f.content === 'Cat'))
+    })
+
+    it('limits the depth of uuencoded messages', () => {
+      let text = inner
+      for (let i = 0; i < 4; i++) {
+        text = [...UUE_MESSAGE, '', ...uuencode('x.eml', text)].join('\r\n')
+      }
+      const { files, defects } = run(UUE_MESSAGE, uuencode('x.eml', text), {
+        options: { maxMessageDepth: 3 },
+      })
+      assert.ok(defects.includes('too_deep'))
+      assert.ok(!files.some(({ name }) => name === 'inner.zip'))
+    })
+
+    it('decodes text with an unknown disposition under its filename', () => {
+      const lines = ['hi', ...FILE]
+      const { body, files } = run(
+        [
+          'Content-Type: text/plain',
+          'Content-Disposition: foo; filename=a.zip',
+          'Content-Transfer-Encoding: uue',
+        ],
+        lines,
+      )
+      assert.deepEqual(files, [{ ...evil, name: 'a.zip' }, evil])
+      assert.equal(body.bodytext, `${lines.join('\r\n')}\r\n`)
+    })
+
+    for (const lines of [[], ['hi']]) {
+      it(`announces text with an unknown disposition and ${lines.length} lines`, () => {
+        const { files } = run(
+          ['Content-Disposition: foo', 'Content-Transfer-Encoding: uue'],
+          lines,
+        )
+        const content = lines.map((line) => `${line}\r\n`).join('')
+        assert.deepEqual(files, [
+          { ct: 'text/plain', name: '', content, ended: true },
+        ])
+      })
+    }
+
+    for (const [charset, bytes, name] of [
+      ['iso-8859-1', 'caf\xe9.exe', 'caf\u00e9.exe'],
+      ['iso-8859-1', 'caf\xc3\xa9.exe', 'caf\u00e9.exe'],
+      ['iso-8859-1', '\xa0.exe', '\u00a0.exe'],
+      ['shift_jis', '\x83\x65.exe', '\u30c6.exe'],
+      ['x-unknown', 'caf\xe9.exe', 'caf\ufffd.exe'],
+      ['utf-16', 'caf\xe9.exe', 'caf\ufffd.exe'],
+    ]) {
+      it(`reads the filename ${JSON.stringify(bytes)} in ${charset} text`, () => {
+        const { files } = run(
+          [
+            `Content-Type: text/plain; charset=${charset}`,
+            'Content-Transfer-Encoding: base64',
+          ],
+          [
+            Buffer.from(
+              [`begin 644 ${bytes}`, ...FILE.slice(1)].join('\n'),
+              'latin1',
+            ).toString('base64'),
+          ],
+        )
+        assert.deepEqual(
+          files.map((file) => file.name),
+          [name],
+        )
+      })
+    }
+
     it('adds a banner to a part as received', () => {
       const lines = ['hi', ...FILE]
       const { out } = run(['Content-Transfer-Encoding: uuencode'], lines, {
