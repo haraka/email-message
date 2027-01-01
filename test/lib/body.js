@@ -2241,6 +2241,51 @@ describe('body', () => {
         }
       })
 
+      for (const contentType of [
+        'text',
+        'TEXT',
+        'text/',
+        'text; charset=us-ascii',
+        'text;ISO-8859-1',
+        'TEXT/PLAIN charset=US-ASCII',
+        'text/html/x',
+        'text,plain',
+      ]) {
+        it(`"${contentType}" is an attachment, with its text`, () => {
+          const headers = [`Content-Type: ${contentType}`]
+          const shown = parse([...headers, '', 'http://a.com'])
+          assert.deepEqual(shown.types, ['application/octet-stream'])
+          assert.equal(shown.body.bodytext, 'http://a.com\n')
+
+          const disposition = 'Content-Disposition: attachment'
+          const attached = parse([...headers, disposition, '', 'http://a.com'])
+          assert.deepEqual(attached.types, ['application/octet-stream'])
+          assert.equal(attached.body.bodytext, '')
+        })
+      }
+
+      for (const contentType of ['', 'x', 'textile', 'text-x', 'pdf text/']) {
+        it(`"${contentType}" is an attachment without text`, () => {
+          const { body, types } = parse([
+            `Content-Type: ${contentType}`,
+            '',
+            'http://a.com',
+          ])
+          assert.deepEqual(types, ['application/octet-stream'])
+          assert.equal(body.bodytext, '')
+        })
+      }
+
+      it('reads the charset of text with an invalid type', () => {
+        const { body } = parse([
+          'Content-Type: text; charset=utf-16le',
+          'Content-Transfer-Encoding: base64',
+          '',
+          Buffer.from('http://a.com', 'utf16le').toString('base64'),
+        ])
+        assert.equal(body.bodytext, 'http://a.com')
+      })
+
       for (const [encoding, content] of [
         ['7bit', 'hello'],
         ['base64', 'aGVsbG8='],
@@ -2501,7 +2546,7 @@ describe('body', () => {
       })
 
       for (const ct of ['Content-Type:', 'Content-Type: text/html foo']) {
-        it(`filters skip a part handled as an attachment (${ct})`, () => {
+        it(`adds no banner to a part with an invalid type (${ct})`, () => {
           const types = []
           const body = new Body()
           body.set_banner(['BANNER', '<P>BANNER</P>'])
