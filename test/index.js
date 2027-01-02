@@ -415,6 +415,17 @@ describe('logger option', () => {
     assert.deepEqual(other.logged, [])
   })
 
+  it('gets the messages of an address list that add() encodes', (t) => {
+    const log = t.mock.method(console, 'error', () => {})
+    const logger = recorder()
+    new Header({ logger }).add(
+      'To',
+      'g: "é <x@example.com>" <a@example.com>, =?x-none?Q?a?= <b@example.com>;',
+    )
+    assert.match(logger.logged.join(), /x-none/)
+    assert.equal(log.mock.callCount(), 0)
+  })
+
   it('gets the messages of nested parts and banners', () => {
     const logger = recorder()
     const body = new Body(new Header({ logger }), { logger })
@@ -433,8 +444,9 @@ describe('logger option', () => {
     body.parse_end()
     const all = logger.logged.join('\n')
     assert.match(all, /Dropping unsafe header: "constructor/)
-    assert.match(all, /x-none.* for banner conversion/)
-    assert.match(all, /x-none'\. Install iconv/)
+    // worded differently when iconv is installed
+    assert.match(all, /x-none.* for banner conversion|of banner to x-none/)
+    assert.match(all, /x-none'\. Install iconv|from x-none to UTF-8/)
   })
 
   it('gets the messages of an attachment stream', () => {
