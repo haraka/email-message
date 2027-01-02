@@ -39,8 +39,11 @@ An RFC 2822 header block parser. Each MIME part in a `Body` also carries its own
 ### Construction
 
 ```js
-const header = new Header()
+const header = new Header(options)
 ```
+
+`options.logger` (optional) is an object with `lognotice`, `logwarn` and
+`logerror` methods, which gets this header's messages. Default: the console.
 
 ### `header.parse(lines)`
 
@@ -173,6 +176,7 @@ to `text/plain`).
 
 | Key               | Type     | Default                                        | Effect                                                                                                                              |
 | ----------------- | -------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `logger`          | `object` | the console                                    | Gets the messages of the body, its parts and its attachments, as in `Header`. Pass it to `header` as well.                          |
 | `maxMimeDepth`    | `number` | `mailparser.max_mime_depth` config, or 100     | Cap on nested MIME depth. Past it the rest is left unparsed and `mime_defect` emits `too_deep`.                                     |
 | `maxMessageDepth` | `number` | `mailparser.max_message_depth` config, or 20   | Cap on messages contained in messages. Past it the rest is left unparsed and `mime_defect` emits `too_deep`.                        |
 | `maxHeaderLines`  | `number` | `mailparser.max_header_lines` config, or 50000 | Cap on header lines in all of the message's parts. Lines past it are dropped and `mime_defect` emits `too_many_headers`.            |
@@ -376,28 +380,15 @@ ms.pipe(socket, { dot_stuffed: true, ending_dot: true })
 
 ---
 
-## `createAttachmentStream(header)` → `AttachmentStream`
+## `createAttachmentStream(header, options)` → `AttachmentStream`
 
-Returns a new `AttachmentStream` for `header`.
+Returns a new `AttachmentStream` for `header`. `options.logger` is as in `Header`.
 
 ```js
 import { Header, createAttachmentStream } from '@haraka/email-message'
 
 const s = createAttachmentStream(new Header())
 s.on('end', () => console.log('attachment done'))
-```
-
----
-
-## `set_logger(logger)`
-
-Messages go to the console until this sets an object with `lognotice`,
-`logwarn` and `logerror` methods, such as Haraka's logger.
-
-```js
-import { set_logger } from '@haraka/email-message'
-
-set_logger(logger)
 ```
 
 ---

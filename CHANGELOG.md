@@ -4,6 +4,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+### [2.3.1] - 2027-01-01
+
+- feat: Header and Body take a logger option
+- change: remove set_logger()
+- change: don't log that iconv isn't installed
+
 ### [2.3.0] - 2027-01-01
 
 - feat: set_logger() replaces the console (#46)
@@ -266,3 +272,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 [2.1.0]: https://github.com/haraka/email-message/releases/tag/v2.1.0
 [2.2.0]: https://github.com/haraka/email-message/releases/tag/v2.2.0
 [2.3.0]: https://github.com/haraka/email-message/releases/tag/v2.3.0
+[2.3.1]: https://github.com/haraka/email-message/releases/tag/v2.3.1
