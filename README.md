@@ -238,10 +238,11 @@ body.on('attachment_start', (contentType, filename, part, stream) => {
 
 Emitted for each part that has a non-text content type, or a disposition other
 than `inline`, even when it is empty. The text of a text part with an unknown
-disposition is in its `bodytext`, too. So is that of a part whose invalid
-`Content-Type` is `text`, alone or followed by anything but more of the word, as
-in `text/` or `text; x`, unless its disposition is `attachment`. The
-`contentType` of a part with an invalid one is `application/octet-stream`.
+disposition is in its `bodytext`, too. So is that of a part whose
+`Content-Type` is empty, or is an invalid `text`, alone or followed by anything
+but more of the word, as in `text/` or `text; x`, unless its disposition is
+`attachment`. The `contentType` of a part with an empty or invalid one is
+`application/octet-stream`.
 
 Also emitted, at the end of the part, for each uuencoded file in a text that
 isn't HTML. `contentType` is then `application/octet-stream`, `filename` is the
@@ -278,7 +279,7 @@ this one did not parse, so a caller can reject the message:
 - `repeated(content-type)`, `repeated(content-disposition)`, `repeated(content-transfer-encoding)`: more than one instance
 - `ambiguous_params(content-type)`, `ambiguous_params(content-disposition)`: parameters that aren't strict RFC 2045 syntax, or a repeated parameter
 - `no_boundary`: a multipart without a boundary
-- `boundary_not_found`: a multipart with content but without its boundary; the content went unparsed
+- `boundary_not_found`: a multipart with content but without its boundary; the content is in the part's `bodytext`, decoded but not split into parts
 - `ambiguous_uuencode`: a uuencoded file, within another message, that decoders end at different lines; only its longest form was parsed as a message
 - `malformed_header`: a part header line that is neither a header nor a fold; the part's body starts there
 - `too_many_headers`: more header lines in all parts than `maxHeaderLines`; the rest were dropped

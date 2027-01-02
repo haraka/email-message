@@ -1048,6 +1048,94 @@ describe('body', () => {
       assert.deepEqual(events, ['boundary_not_found'])
     })
 
+    const TWO_TYPES = [
+      'Content-Type: multipart/alternative; boundary="--b"',
+      'Content-Type: text/html; charset=koi8-r',
+    ]
+    for (const [name, lines, expected] of [
+      ['as it is', ['', '<a href="http://a.com">', '', 'x'], undefined],
+      [
+        'before a closing delimiter',
+        ['', 'http://a.com', '----b--'],
+        'http://a.com\n',
+      ],
+      [
+        'that is base64',
+        [
+          'Content-Transfer-Encoding: base64',
+          '',
+          'aHR0cDov',
+          'L2EuY29t',
+          '----b--',
+        ],
+        'http://a.com',
+      ],
+      [
+        'that is quoted-printable',
+        [
+          'Content-Transfer-Encoding: quoted-printable',
+          '',
+          'http:=',
+          '//a.com=F0',
+        ],
+        'http://a.comП\n',
+      ],
+    ]) {
+      it(`keeps content without the boundary, ${name}`, () => {
+        const { body, events } = parse([...TWO_TYPES, ...lines])
+        assert.ok(events.includes('boundary_not_found'))
+        assert.equal(
+          body.bodytext,
+          expected ?? `${lines.slice(1).join('\n')}\n`,
+        )
+      })
+    }
+
+    it('keeps 8-bit content without the boundary, labelled UTF-16', () => {
+      const { body } = parse([
+        TWO_TYPES[0],
+        'Content-Type: text/html; charset=utf-16',
+        '',
+        'http://a.com',
+      ])
+      assert.equal(body.bodytext, 'http://a.com\n')
+    })
+
+    it('keeps content without the boundary in a nested multipart', () => {
+      const { body } = parse([
+        ...multipart,
+        '',
+        '--b',
+        'Content-Type: multipart/alternative; boundary=c',
+        '',
+        'http://a.com',
+        '--b',
+        '',
+        'next',
+        '--b--',
+      ])
+      assert.deepEqual(
+        body.children.map(({ bodytext }) => bodytext),
+        ['http://a.com\n', 'next\n'],
+      )
+    })
+
+    it('keeps no preamble that the boundary follows', () => {
+      const { body } = parse([...multipart, '', 'pre', '--b', '', 'x', '--b--'])
+      assert.equal(body.bodytext, '')
+    })
+
+    it('passes content without the boundary on, apart from filters', () => {
+      const body = new Body()
+      body.add_filter((ct, enc, buf) => buf)
+      body.set_banner(['BANNER', 'BANNER'])
+      body.state = 'headers'
+      const lines = [...TWO_TYPES, '', 'http://a.com', '----b--']
+      let out = ''
+      for (const line of lines) out += body.parse_more(`${line}\n`)
+      assert.equal(out + body.parse_end(), `${lines.join('\n')}\n`)
+    })
+
     for (const [name, lines] of [
       ['returned headers', []],
       ['blank lines', ['', ' ']],
@@ -2242,6 +2330,8 @@ describe('body', () => {
       })
 
       for (const contentType of [
+        '',
+        '; charset=us-ascii',
         'text',
         'TEXT',
         'text/',
@@ -2264,7 +2354,7 @@ describe('body', () => {
         })
       }
 
-      for (const contentType of ['', 'x', 'textile', 'text-x', 'pdf text/']) {
+      for (const contentType of ['x', 'textile', 'text-x', 'pdf text/']) {
         it(`"${contentType}" is an attachment without text`, () => {
           const { body, types } = parse([
             `Content-Type: ${contentType}`,
@@ -2276,15 +2366,17 @@ describe('body', () => {
         })
       }
 
-      it('reads the charset of text with an invalid type', () => {
-        const { body } = parse([
-          'Content-Type: text; charset=utf-16le',
-          'Content-Transfer-Encoding: base64',
-          '',
-          Buffer.from('http://a.com', 'utf16le').toString('base64'),
-        ])
-        assert.equal(body.bodytext, 'http://a.com')
-      })
+      for (const type of ['', 'text']) {
+        it(`reads the charset of text with the type "${type}"`, () => {
+          const { body } = parse([
+            `Content-Type: ${type}; charset=utf-16le`,
+            'Content-Transfer-Encoding: base64',
+            '',
+            Buffer.from('http://a.com', 'utf16le').toString('base64'),
+          ])
+          assert.equal(body.bodytext, 'http://a.com')
+        })
+      }
 
       for (const [encoding, content] of [
         ['7bit', 'hello'],

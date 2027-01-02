@@ -11,6 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(header): decode words with white space in them
 - fix(header): add() parses address headers
 - fix(body): read text with an invalid type
+- fix(body): read a multipart without its boundary
+- fix(body): read text with an empty type
 
 ### [2.2.0] - 2026-12-31
 
