@@ -2,11 +2,10 @@ import {
   Body,
   Header,
   createAttachmentStream,
-  set_logger,
   stream as MessageStream,
 } from '@haraka/email-message'
 
-set_logger({ lognotice() {}, logerror() {}, logwarn() {} })
+new Header({ logger: { lognotice() {}, logerror() {}, logwarn() {} } })
 
 const header = new Header()
 header.parse([

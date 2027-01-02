@@ -2,7 +2,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert'
 import fs from 'node:fs'
 import path from 'node:path'
-import { Body, Header, set_logger } from '../index.js'
+import { Body, Header, createAttachmentStream } from '../index.js'
 
 function parseMessage(lines) {
   const header = new Header()
@@ -390,20 +390,73 @@ describe('parsing', () => {
   })
 })
 
-describe('set_logger', () => {
-  it('replaces the console', () => {
+describe('logger option', () => {
+  const recorder = () => {
     const logged = []
     const log = (msg) => logged.push(msg)
-    set_logger({ lognotice: log, logerror: log, logwarn: log })
-    try {
-      new Header().add('bad name', 'x')
-    } finally {
-      set_logger({
-        lognotice: console.log,
-        logerror: console.error,
-        logwarn: console.error,
-      })
+    return { logged, lognotice: log, logerror: log, logwarn: log }
+  }
+
+  it('gets the messages of a header, and only that header', () => {
+    const logger = recorder()
+    const other = recorder()
+    new Header({ logger: other })
+    const header = new Header({ logger })
+    header.add('bad name', 'x')
+    header.parse(['no colon\n', 'Subject: =?x-none?Q?a?=\n'])
+    header.parse(['From: =?x-none?Q?a?= <a@example.com>\n'])
+    header.get_decoded('subject')
+    header.get_addresses('from')
+    assert.equal(logger.logged.length, 4)
+    assert.match(logger.logged[0], /Refusing to add/)
+    assert.match(logger.logged[1], /did not look right/)
+    assert.match(logger.logged[2], /x-none/)
+    assert.match(logger.logged[3], /x-none/)
+    assert.deepEqual(other.logged, [])
+  })
+
+  it('gets the messages of an address list that add() encodes', (t) => {
+    const log = t.mock.method(console, 'error', () => {})
+    const logger = recorder()
+    new Header({ logger }).add(
+      'To',
+      'g: "é <x@example.com>" <a@example.com>, =?x-none?Q?a?= <b@example.com>;',
+    )
+    assert.match(logger.logged.join(), /x-none/)
+    assert.equal(log.mock.callCount(), 0)
+  })
+
+  it('gets the messages of nested parts and banners', () => {
+    const logger = recorder()
+    const body = new Body(new Header({ logger }), { logger })
+    body.header.parse(['Content-Type: multipart/mixed; boundary=b\n'])
+    body.set_banner(['text', 'html'])
+    for (const line of [
+      '--b',
+      'constructor: x',
+      'Content-Type: text/plain; charset=x-none',
+      '',
+      'caf\xe9',
+      '--b--',
+    ]) {
+      body.parse_more(Buffer.from(`${line}\n`, 'latin1'))
     }
-    assert.deepEqual(logged, ['Refusing to add header name: "bad name"'])
+    body.parse_end()
+    const all = logger.logged.join('\n')
+    assert.match(all, /Dropping unsafe header: "constructor/)
+    // worded differently when iconv is installed
+    assert.match(all, /x-none.* for banner conversion|of banner to x-none/)
+    assert.match(all, /x-none'\. Install iconv|from x-none to UTF-8/)
+  })
+
+  it('gets the messages of an attachment stream', () => {
+    const logger = recorder()
+    const stream = createAttachmentStream(new Header(), {
+      logger,
+      maxPauseBuffered: 1,
+    })
+    stream.pause()
+    stream.emit_data(Buffer.from('too long'))
+    assert.match(logger.logged.join(), /attachment stream aborted/)
   })
 })
